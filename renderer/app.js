@@ -1,40 +1,103 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
-const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]))
-const eur = n => Math.round(n).toLocaleString('de-DE') + ' €'
+const esc = escH
 let cfg, busy = false, cur = null
+const ORDER = ['uhr', 'gruendung', 'kapital', 'training', 'schritte', 'fokus', 'notiz', 'vault']
 
-function toast (t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 2200) }
+function toast (t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 2400) }
 
-// ---- Uhr und Gruss ----
-function tick () {
-  const d = new Date(), h = d.getHours()
-  $('#clock').textContent = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
-  const days = Math.max(0, Math.ceil((new Date(2030, 0, 1) - d) / 864e5)).toLocaleString('de-DE')
-  $('#days').textContent = days + ' Tage bis D.I.R.K.'; $('#days2').textContent = days
-  $('#hello').textContent = h < 11 ? 'Guten Morgen.' : h < 18 ? 'Was machen wir?' : 'Guten Abend.'
+// ---------- Widgets ----------
+function shelfLayout (ids) {
+  const desk = $('#desk'), Wd = desk.clientWidth, gap = 18, out = {}, rows = [[]]
+  let x = 0
+  for (const id of ids) { const w = W[id].w; if (x && x + w > Wd - gap * 2) { rows.push([]); x = 0 } rows[rows.length - 1].push(id); x += w + gap }
+  let y = 22
+  for (const r of rows) {
+    const width = r.reduce((s, id) => s + W[id].w, 0) + gap * (r.length - 1)
+    let cx = Math.max(gap, (Wd - width) / 2)
+    for (const id of r) { out[id] = { x: Math.round(cx), y }; cx += W[id].w + gap }
+    y += Math.max(...r.map(id => W[id].h)) + gap
+  }
+  return out
+}
+const visible = () => cfg.widgets || ORDER
+function drawDesk (animate) {
+  const desk = $('#desk'); desk.innerHTML = ''
+  const lay = { ...shelfLayout(visible()), ...(cfg.layout || {}) }
+  visible().forEach((id, i) => {
+    const d = W[id]; if (!d) return
+    const el = document.createElement('section'); el.className = 'w'; el.dataset.id = id
+    el.style.cssText = `width:${d.w}px;height:${d.h}px;left:${lay[id].x}px;top:${lay[id].y}px;animation-delay:${animate ? i * 45 : 0}ms`
+    el.innerHTML = `<div class="wh">${icon(d.icon, 15)}<span>${d.title}</span><span class="sp"></span><button class="hide" title="Ausblenden">${icon('x', 13)}</button></div><div class="wb">${d.html()}</div>`
+    desk.appendChild(el)
+    if (d.init) d.init(el); if (d.tick) d.tick(el)
+    el.querySelector('.hide').onclick = () => toggleWidget(id)
+    dragify(el)
+  })
+}
+function dragify (el) {
+  const h = el.querySelector('.wh')
+  h.addEventListener('pointerdown', e => {
+    if (e.target.closest('button')) return
+    const desk = $('#desk'), sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop
+    el.classList.add('drag'); h.setPointerCapture(e.pointerId)
+    const move = ev => {
+      const x = Math.min(Math.max(0, ox + ev.clientX - sx), desk.clientWidth - el.offsetWidth)
+      const y = Math.min(Math.max(0, oy + ev.clientY - sy), desk.clientHeight - 40)
+      el.style.left = x + 'px'; el.style.top = y + 'px'
+    }
+    const up = async () => {
+      h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up)
+      el.classList.remove('drag')
+      const x = Math.round(el.offsetLeft / 6) * 6, y = Math.round(el.offsetTop / 6) * 6
+      el.style.left = x + 'px'; el.style.top = y + 'px'
+      cfg = await window.os.setCfg({ layout: { ...(cfg.layout || {}), [el.dataset.id]: { x, y } } })
+    }
+    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up)
+  })
+}
+async function toggleWidget (id) {
+  const v = visible().includes(id) ? visible().filter(x => x !== id) : ORDER.filter(x => x === id || visible().includes(x))
+  cfg = await window.os.setCfg({ widgets: v }); drawDesk(false); wMenu()
+}
+function wMenu () {
+  $('#wMenu').innerHTML = ORDER.map(id => `<button data-id="${id}" class="${visible().includes(id) ? 'on' : ''}">${icon(W[id].icon, 16)} ${W[id].title}<span class="chk">${icon('check', 11)}</span></button>`).join('')
+  $$('#wMenu button').forEach(b => b.onclick = e => { e.stopPropagation(); toggleWidget(b.dataset.id) })
+}
+$('#wBtn').onclick = e => { e.stopPropagation(); $('#powerMenu').hidden = true; $('#wMenu').hidden = !$('#wMenu').hidden }
+$('#arrange').onclick = async () => {
+  cfg = await window.os.setCfg({ layout: {} })
+  relayout(); toast('Aufgeräumt')
 }
 
-// ---- Gespraech mit Claude ----
+// ---------- Claude ----------
 const CHIPS = [
   ['Was steht heute an?', 'Was steht heute an? Schau in meine offenen Punkte und meinen Plan und sag mir die 3 wichtigsten Dinge.'],
-  ['Training', 'Ich will trainieren. Welcher Tag ist heute dran laut meinem Fitness-Plan? Oeffne die Glow Up Trainingsseite.'],
-  ['Antworten von Firmen?', 'Haben Firmen auf meine Anfrage-Mails geantwortet? Schau in Spark nach und fass zusammen.'],
+  ['Antworten von Firmen?', 'Haben Firmen auf meine Anfrage-Mails geantwortet? Schau nach und fass zusammen.'],
   ['Prototyp weiterbauen', 'Wo stehe ich beim Prototyp und was ist der naechste Schritt?'],
-  ['Notiz anlegen', 'Ich will eine neue Notiz im Vault anlegen. Frag mich, worum es geht.']
+  ['Neue Notiz anlegen', 'Ich will eine neue Notiz im Vault anlegen. Frag mich, worum es geht.']
 ]
 function chips () {
   $('#chips').innerHTML = CHIPS.map((c, i) => `<button class="chip" data-i="${i}">${esc(c[0])}</button>`).join('')
   $$('.chip').forEach(b => b.onclick = () => send(CHIPS[+b.dataset.i][1], CHIPS[+b.dataset.i][0]))
 }
-
+function relayout () {
+  const lay = shelfLayout(visible())
+  $$('.w').forEach(el => {
+    const p = (cfg.layout || {})[el.dataset.id] || lay[el.dataset.id], max = $('#desk').clientWidth - el.offsetWidth
+    el.style.left = Math.max(0, Math.min(p.x, max)) + 'px'; el.style.top = p.y + 'px'
+  })
+}
+function openChat (on) { document.body.classList.toggle('chat', on); $('#chat').classList.toggle('closed', !on); setTimeout(relayout, 380) }
+$('#closeChat').onclick = () => openChat(false)
 function add (cls, html) { $('#empty').hidden = true; const el = document.createElement('div'); el.className = 'm ' + cls; el.innerHTML = html; $('#msgs').appendChild(el); scroll(); return el }
-const scroll = () => { const c = $('#chat'); c.scrollTop = c.scrollHeight }
+const scroll = () => { const c = $('#msgs'); c.scrollTop = c.scrollHeight }
 function setBusy (b, label) {
-  busy = b; $('#send').classList.toggle('busy', b); $('#send').innerHTML = icon(b ? 'stop' : 'up', 18)
+  busy = b; $('#send').classList.toggle('busy', b); $('#send').innerHTML = icon(b ? 'stop' : 'up', 17)
   $('#status').hidden = !b; if (label) $('#status span').textContent = label
 }
 function send (text, shown) {
   text = text.trim(); if (!text || busy) return
+  openChat(true)
   add('me', `<div>${esc(shown || text)}</div>`)
   cur = { el: null, text: '', tools: null }
   setBusy(true, 'Denke nach …'); window.os.ask(text)
@@ -47,105 +110,62 @@ window.os.onClaude(m => {
     cur.text += (cur.text ? '\n\n' : '') + m.text; cur.el.innerHTML = md(cur.text); cur.tools = null; links(cur.el); scroll()
   }
   if (m.t === 'tool') {
-    const what = (TOOLNAMES[m.name] || m.name) + (m.info ? ': ' + String(m.info).split(/[\\/]/).pop().slice(0, 60) : '')
+    const what = (TOOLNAMES[m.name] || m.name) + (m.info ? ': ' + String(m.info).split(/[\\/]/).pop().slice(0, 50) : '')
     setBusy(true, what.charAt(0).toUpperCase() + what.slice(1) + ' …')
     if (!cur.tools) { cur.tools = document.createElement('div'); cur.tools.className = 'tools'; $('#msgs').appendChild(cur.tools); cur.el = null; cur.text = '' }
     cur.tools.insertAdjacentHTML('beforeend', `<span>${esc(TOOLNAMES[m.name] || m.name)}</span>`); scroll()
   }
   if (m.t === 'done' && m.error) {
     if (m.login) {
-      const el = add('ai', '<p>Ich bin auf diesem Rechner noch nicht angemeldet. Klick auf Anmelden, dann öffnet sich ein Fenster. Dort tippst du <code>/login</code> und wählst <b>Claude-Konto mit Abo</b>, nicht „Anthropic Console“. Dann läuft alles über dein Abo und kostet kein Guthaben. Danach schreibst du mir einfach nochmal.</p><button class="loginBtn">Anmelden</button>')
+      const el = add('ai', '<p>Ich bin auf diesem Rechner noch nicht angemeldet. Klick auf <b>Anmelden</b>. Im Fenster tippst du <code>/login</code> und wählst <b>Claude-Konto mit Abo</b>, nicht „Anthropic Console“. Dann läuft alles über dein Abo und kostet kein Guthaben.</p><button class="btn sm">Anmelden</button>')
       el.querySelector('button').onclick = () => window.os.login()
     } else add('ai', `<p class="err">${esc(m.text || 'Da ist etwas schiefgelaufen.')}</p>`)
   }
   if (m.t === 'error') add('ai', `<p class="err">${esc(m.text)}</p>`)
-  if (m.t === 'end') { setBusy(false); cur = null; refresh() }
+  if (m.t === 'end') { setBusy(false); cur = null; const s = $('.w[data-id=schritte]'); if (s) W.schritte.init(s) }
 })
 function links (el) {
-  el.querySelectorAll('a').forEach(a => {
-    a.onclick = e => {
-      e.preventDefault()
-      if (a.dataset.note) window.os.note(a.dataset.note)
-      else if (/^(obsidian:|https?:)/.test(a.getAttribute('href') || '')) window.os.open(a.getAttribute('href'))
-    }
+  el.querySelectorAll('a').forEach(a => a.onclick = e => {
+    e.preventDefault()
+    if (a.dataset.note) window.os.note(a.dataset.note)
+    else if (/^(obsidian:|https?:)/.test(a.getAttribute('href') || '')) window.os.open(a.getAttribute('href'))
   })
 }
-
-$('#form').onsubmit = e => { e.preventDefault(); if (busy) { window.os.stop(); return } const v = $('#in').value; $('#in').value = ''; grow(); send(v) }
-const grow = () => { const t = $('#in'); t.style.height = 'auto'; t.style.height = Math.min(200, t.scrollHeight) + 'px' }
+$('#bar').onsubmit = e => { e.preventDefault(); if (busy) { window.os.stop(); return } const v = $('#in').value; $('#in').value = ''; grow(); if (v.trim()) send(v); else openChat(true) }
+const grow = () => { const t = $('#in'); t.style.height = 'auto'; t.style.height = Math.min(180, t.scrollHeight) + 'px' }
 $('#in').oninput = grow
-$('#in').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#form').requestSubmit() } }
-$('#fresh').onclick = async () => { if (busy) return; await window.os.fresh(); $('#msgs').innerHTML = ''; $('#empty').hidden = false; toast('Neues Gespräch') }
+$('#in').onkeydown = e => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); $('#bar').requestSubmit() } }
+$('#fresh').onclick = async () => { if (busy) return; await window.os.fresh(); $$('#msgs > :not(#empty)').forEach(x => x.remove()); $('#empty').hidden = false; toast('Neues Gespräch') }
 
-// ---- Seitenleiste ----
-function show (p) {
-  $$('.r[data-p]').forEach(b => b.classList.toggle('on', b.dataset.p === p))
-  $('#today').hidden = p !== 'today'; $('#vault').hidden = p !== 'vault'
-  if (p === 'vault') setTimeout(() => $('#q').focus(), 50)
-  if (!p) $('#in').focus()
+// ---------- Leiste oben ----------
+function tick () {
+  const d = new Date()
+  $('#clock').textContent = d.toLocaleTimeString('de-DE', { hour: '2-digit', minute: '2-digit' })
+  $('#date').textContent = d.toLocaleDateString('de-DE', { weekday: 'short', day: 'numeric', month: 'short' })
+  $$('.w').forEach(el => { const t = W[el.dataset.id].tick; if (t) t(el) })
 }
-$$('.r[data-p]').forEach(b => b.onclick = () => show(b.classList.contains('on') && b.dataset.p ? '' : b.dataset.p))
-
-function phases () {
-  const y = new Date().getFullYear()
-  const P = [[2026, 2027, '2026/27', 'Beweisen'], [2028, 2028, '2028', 'Pilot'], [2029, 2029, '2029', 'Vorbereiten'], [2030, 2030, '2030', 'Gründen']]
-  $('#phases').innerHTML = P.map(([a, b, t, s]) => `<div class="ph ${y > b ? 'done' : y >= a ? 'now' : ''}"><b>${t}</b>${s}</div>`).join('')
+function net () { $('#net').innerHTML = icon(navigator.onLine ? 'wifi' : 'wifioff', 15) + (navigator.onLine ? '' : ' Offline') }
+async function bat () {
+  try { const b = await navigator.getBattery(); const d = () => { $('#bat').innerHTML = b.level < 1 || !b.charging ? icon('battery', 16) + Math.round(b.level * 100) + ' %' : '' }; d(); b.onlevelchange = d; b.onchargingchange = d } catch {}
 }
-function kapital () {
-  const now = +cfg.kapital || 0, goal = +cfg.kapitalZiel || 15000
-  $('#kNow').textContent = eur(now) + ' / ' + eur(goal)
-  $('#kBar').style.width = Math.min(100, now / goal * 100) + '%'
-  const months = Math.max(1, (2029 - new Date().getFullYear()) * 12 + 12 - new Date().getMonth())
-  $('#kNote').textContent = now >= goal ? 'Ziel erreicht.' : `Noch ca. ${eur((goal - now) / months)} pro Monat bis Ende 2029.`
-}
-$('#kEdit').onclick = () => {
-  const blk = $('#kEdit').closest('.block'); if (blk.querySelector('input')) return
-  const inp = document.createElement('input'); inp.type = 'number'; inp.className = 'field'; inp.value = cfg.kapital || 0
-  blk.insertBefore(inp, blk.querySelector('.bar')); inp.focus(); inp.select()
-  let saved = false
-  const save = async () => { if (saved) return; saved = true; cfg = await window.os.setCfg({ kapital: +inp.value || 0 }); inp.remove(); kapital(); toast('Gespeichert') }
-  inp.onkeydown = e => { if (e.key === 'Enter') save(); if (e.key === 'Escape') { saved = true; inp.remove() } }
-  inp.onblur = save
-}
-async function tasks () {
-  const list = await window.os.tasks()
-  $('#tCount').textContent = list.length ? '· ' + list.length : ''
-  $('#tasks').innerHTML = list.length ? list.slice(0, 10).map((t, i) => `<div class="task" data-i="${i}"><button class="box" title="Erledigt">${icon('check', 12)}</button><div>${esc(t.text)}<small>${esc(t.group)}</small></div><button class="ask">fragen</button></div>`).join('') : '<div class="dim small">Nichts offen.</div>'
-  $$('.task').forEach(el => {
-    const t = list[+el.dataset.i]
-    el.querySelector('.box').onclick = async () => { if (await window.os.done(t)) { el.classList.add('ok'); toast('Im Vault abgehakt'); setTimeout(tasks, 900) } }
-    el.querySelector('.ask').onclick = () => { show(''); send('Hilf mir bei diesem offenen Punkt: ' + t.text, t.text) }
-  })
-}
-let timer
-$('#q').oninput = () => {
-  clearTimeout(timer)
-  timer = setTimeout(async () => {
-    const hits = await window.os.search($('#q').value)
-    $('#results').innerHTML = hits.map(h => `<div class="res" data-n="${esc(h.name)}"><b>${esc(h.name)}</b><span>${esc(h.snip || h.folder)}</span></div>`).join('')
-    $$('.res').forEach(r => r.onclick = () => window.os.note(r.dataset.n))
-  }, 140)
-}
-async function refresh () {
-  const s = await window.os.stats()
-  $('#vInfo').textContent = s.vaultOk ? s.notes + ' Notizen' + (s.latest ? ' · zuletzt: ' + s.latest.name : '') : 'Vault-Ordner nicht gefunden.'
-  tasks()
-}
-
-// ---- Ein/Aus und Tasten ----
-$('#powerBtn').onclick = e => { e.stopPropagation(); $('#powerMenu').hidden = !$('#powerMenu').hidden }
-document.addEventListener('click', () => $('#powerMenu').hidden = true)
+$('#powerBtn').onclick = e => { e.stopPropagation(); $('#wMenu').hidden = true; $('#powerMenu').hidden = !$('#powerMenu').hidden }
+document.addEventListener('click', () => { $('#powerMenu').hidden = true; $('#wMenu').hidden = true })
 $$('#powerMenu button').forEach(b => b.onclick = () => window.os.power(b.dataset.p))
 document.addEventListener('keydown', e => {
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); show('vault') }
-  if (e.key === 'Escape') show('')
+  if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); $('#in').focus() }
+  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); const q = $('.w[data-id=vault] input'); if (q) q.focus() }
+  if (e.key === 'Escape') { openChat(false); document.activeElement.blur() }
 })
+addEventListener('online', net); addEventListener('offline', net)
+let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(relayout, 200) })
 
 ;(async () => {
-  ['#bootMark', '#railMark', '#heroMark'].forEach(s => $(s).innerHTML = MARK)
-  const ic = ['chat', 'sun', 'vault']; $$('.r[data-p]').forEach((b, i) => b.innerHTML = icon(ic[i], 21))
-  $('#powerBtn').innerHTML = icon('power', 20); $('#send').innerHTML = icon('up', 18)
+  ['#bootMark', '#topMark', '#barMark'].forEach(s => $(s).innerHTML = MARK)
+  $('#wBtn').innerHTML = icon('grid', 15) + 'Widgets'; $('#arrange').innerHTML = icon('layout', 15) + 'Ordnen'
+  $('#powerBtn').innerHTML = icon('power', 17); $('#send').innerHTML = icon('up', 17)
+  $('#fresh').innerHTML = icon('plus', 17); $('#closeChat').innerHTML = icon('x', 16)
   cfg = await window.os.cfg()
-  tick(); setInterval(tick, 1000); chips(); phases(); kapital(); refresh(); setInterval(refresh, 60000)
-  setTimeout(() => { $('#boot').classList.add('gone'); $('#in').focus() }, 1400)
+  chips(); wMenu(); net(); bat()
+  setTimeout(() => { $('#boot').classList.add('gone'); drawDesk(true); tick(); setInterval(tick, 1000); $('#in').focus() }, 1300)
+  setInterval(() => { const s = $('.w[data-id=schritte]'); if (s) W.schritte.init(s) }, 60000)
 })()
