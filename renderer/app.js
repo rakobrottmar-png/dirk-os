@@ -33,6 +33,7 @@ function drawDesk (animate) {
     el.querySelector('.hide').onclick = () => toggleWidget(id)
     dragify(el)
   })
+  setTimeout(spacer, 50)
 }
 function dragify (el) {
   const h = el.querySelector('.wh')
@@ -50,6 +51,7 @@ function dragify (el) {
       el.classList.remove('drag')
       const x = Math.round(el.offsetLeft / 6) * 6, y = Math.round(el.offsetTop / 6) * 6
       el.style.left = x + 'px'; el.style.top = y + 'px'
+      spacer()
       cfg = await window.os.setCfg({ layout: { ...(cfg.layout || {}), [el.dataset.id]: { x, y } } })
     }
     h.addEventListener('pointermove', move); h.addEventListener('pointerup', up)
@@ -86,6 +88,12 @@ function relayout () {
     const p = (cfg.layout || {})[el.dataset.id] || lay[el.dataset.id], max = $('#desk').clientWidth - el.offsetWidth
     el.style.left = Math.max(0, Math.min(p.x, max)) + 'px'; el.style.top = p.y + 'px'
   })
+  spacer()
+}
+// Platzhalter, damit man nach unten scrollen kann, wenn Widgets unter der Eingabe liegen
+function spacer () {
+  let s = $('#spacer'); if (!s) { s = document.createElement('div'); s.id = 'spacer'; s.style.cssText = 'position:absolute;left:0;width:1px;height:1px'; $('#desk').appendChild(s) }
+  s.style.top = Math.max(0, ...$$('.w').map(w => parseInt(w.style.top) + w.offsetHeight)) + 110 + 'px'
 }
 function openChat (on) { document.body.classList.toggle('chat', on); $('#chat').classList.toggle('closed', !on); setTimeout(relayout, 380) }
 $('#closeChat').onclick = () => openChat(false)

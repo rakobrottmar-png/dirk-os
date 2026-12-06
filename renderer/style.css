@@ -44,7 +44,7 @@ a{color:var(--accent2);cursor:pointer;text-decoration:none}a:hover{text-decorati
 .menu .on .chk{background:var(--accent);border-color:var(--accent);color:#fff}
 
 /* Schreibtisch mit Widgets */
-#desk{position:fixed;left:0;right:0;top:46px;bottom:0;overflow:hidden;transition:right .35s cubic-bezier(.2,.8,.2,1)}
+#desk{position:fixed;left:0;right:0;top:46px;bottom:0;overflow-x:hidden;overflow-y:auto;transition:right .35s cubic-bezier(.2,.8,.2,1)}
 body.chat #desk{right:var(--chat)}
 .w{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;
   transition:box-shadow .2s,transform .2s,left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1);animation:wIn .45s cubic-bezier(.2,.8,.2,1) both}

@@ -1,7 +1,7 @@
 #!/bin/sh
 # Baut die D.I.R.K. OS ISO (Debian-Basis). Braucht Debian + live-build, als root.
 set -e
-cd "$(dirname "$0")"; ROOT=$(cd .. && pwd); W=/tmp/dirk-build
+cd "$(dirname "$0")"; ROOT=$(cd .. && pwd); W=${BUILD_DIR:-/tmp/dirk-build}
 rm -rf "$W"; mkdir -p "$W" && cd "$W"
 lb config \
   --distribution bookworm --archive-areas "main contrib non-free non-free-firmware" \
