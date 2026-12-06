@@ -25,3 +25,4 @@ keyboard-configuration
 console-setup
 sudo
 xterm
+os-prober

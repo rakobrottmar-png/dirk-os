@@ -26,3 +26,11 @@ npm install -g @anthropic-ai/claude-code
 V=$(curl -fsSL https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest | grep -o '"tag_name": *"v[^"]*"' | grep -o '[0-9.]*[0-9]')
 curl -fsSL -o /tmp/obsidian.deb "https://github.com/obsidianmd/obsidian-releases/releases/download/v$V/obsidian_${V}_amd64.deb" && apt-get install -y /tmp/obsidian.deb || true
 rm -f /tmp/obsidian.deb
+# Dual-Boot: Startmenue heisst D.I.R.K. OS und zeigt Windows mit an
+mkdir -p /etc/default/grub.d
+cat > /etc/default/grub.d/dirk.cfg <<GRUB
+GRUB_DISTRIBUTOR="D.I.R.K. OS"
+GRUB_DISABLE_OS_PROBER=false
+GRUB_TIMEOUT=8
+GRUB_BACKGROUND=""
+GRUB
