@@ -54,7 +54,7 @@ window.os.onClaude(m => {
   }
   if (m.t === 'done' && m.error) {
     if (m.login) {
-      const el = add('ai', '<p>Ich bin auf diesem Rechner noch nicht angemeldet. Klick auf Anmelden, dann öffnet sich ein Fenster. Dort tippst du <code>/login</code> und meldest dich an. Danach schreibst du mir einfach nochmal.</p><button class="loginBtn">Anmelden</button>')
+      const el = add('ai', '<p>Ich bin auf diesem Rechner noch nicht angemeldet. Klick auf Anmelden, dann öffnet sich ein Fenster. Dort tippst du <code>/login</code> und wählst <b>Claude-Konto mit Abo</b>, nicht „Anthropic Console“. Dann läuft alles über dein Abo und kostet kein Guthaben. Danach schreibst du mir einfach nochmal.</p><button class="loginBtn">Anmelden</button>')
       el.querySelector('button').onclick = () => window.os.login()
     } else add('ai', `<p class="err">${esc(m.text || 'Da ist etwas schiefgelaufen.')}</p>`)
   }

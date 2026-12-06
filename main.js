@@ -75,6 +75,8 @@ function stats () {
 
 // ---- Claude: das Herz von D.I.R.K. OS ----
 const CLAUDE = WIN ? path.join(os.homedir(), '.local', 'bin', 'claude.exe') : (fs.existsSync('/usr/local/bin/claude') ? '/usr/local/bin/claude' : 'claude')
+// Nur ueber das Claude-Abo, nie ueber API-Guthaben: API-Schluessel aus der Umgebung entfernen
+const aboEnv = () => { const e = { ...process.env }; delete e.ANTHROPIC_API_KEY; delete e.ANTHROPIC_AUTH_TOKEN; return e }
 const workDir = () => fs.existsSync(cfg.vault) ? cfg.vault : os.homedir()
 const SYSTEM = 'Du bist der Kern von D.I.R.K. OS, dem eigenen Betriebssystem des Nutzers. Er arbeitet nur mit dir: Programme oeffnen, Dateien, Vault, Mails, Prototyp, Training. ' +
   'Antworte kurz, locker und auf Deutsch, ohne Emojis. Programme und Links oeffnest du ueber die Shell (' + (WIN ? 'start ""' : 'xdg-open') + '). ' +
@@ -85,7 +87,7 @@ function ask (e, text) {
   const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--append-system-prompt', SYSTEM]
   if (cfg.session) args.push('--resume', cfg.session)
   const send = m => { if (!e.sender.isDestroyed()) e.sender.send('claude', m) }
-  try { job = spawn(CLAUDE, args, { cwd: workDir(), windowsHide: true }) } catch (err) { return send({ t: 'error', text: String(err) }) }
+  try { job = spawn(CLAUDE, args, { cwd: workDir(), windowsHide: true, env: aboEnv() }) } catch (err) { return send({ t: 'error', text: String(err) }) }
   let buf = ''
   job.stdout.on('data', d => {
     buf += d; let i
@@ -106,8 +108,8 @@ function ask (e, text) {
   job.stdin.end(text)
 }
 function openLogin () {
-  if (WIN) spawn('cmd', ['/c', 'start', 'cmd', '/k', CLAUDE], { cwd: workDir(), detached: true, stdio: 'ignore' }).unref()
-  else spawn('x-terminal-emulator', ['-e', CLAUDE], { cwd: workDir(), detached: true, stdio: 'ignore' }).unref()
+  if (WIN) spawn('cmd', ['/c', 'start', 'cmd', '/k', CLAUDE], { cwd: workDir(), detached: true, stdio: 'ignore', env: aboEnv() }).unref()
+  else spawn('x-terminal-emulator', ['-e', CLAUDE], { cwd: workDir(), detached: true, stdio: 'ignore', env: aboEnv() }).unref()
 }
 function openNote (name) { shell.openExternal('obsidian://open?vault=' + encodeURIComponent(path.basename(cfg.vault)) + '&file=' + encodeURIComponent(name)) }
 
