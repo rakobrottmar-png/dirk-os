@@ -1,0 +1,9 @@
+const { contextBridge, ipcRenderer } = require('electron')
+const call = (c, ...a) => ipcRenderer.invoke(c, ...a)
+contextBridge.exposeInMainWorld('os', {
+  cfg: () => call('cfg'), setCfg: p => call('cfg:set', p),
+  tasks: () => call('tasks'), done: t => call('task:done', t),
+  search: q => call('search', q), stats: () => call('stats'), note: n => call('note', n), power: w => call('power', w),
+  ask: t => ipcRenderer.send('ask', t), stop: () => call('stop'), fresh: () => call('new'), login: () => call('login'), open: u => call('open', u),
+  onClaude: f => ipcRenderer.on('claude', (e, m) => f(m))
+})

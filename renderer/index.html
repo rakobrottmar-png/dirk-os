@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="de"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
+<title>D.I.R.K. OS</title><link rel="stylesheet" href="style.css"></head>
+<body>
+<div id="boot"><div class="mark" id="bootMark"></div><div class="bootName">D.I.R.K.</div><div class="bootBar"><i></i></div></div>
+
+<aside id="rail">
+  <div class="mark sm" id="railMark"></div>
+  <button class="r on" data-p="" title="Gespräch"></button>
+  <button class="r" data-p="today" title="Heute"></button>
+  <button class="r" data-p="vault" title="Vault"></button>
+  <div class="grow"></div>
+  <button class="r" id="powerBtn" title="Ein/Aus"></button>
+</aside>
+<div id="powerMenu" class="menu" hidden>
+  <button data-p="lock">Sperren</button><button data-p="restart">Neu starten</button><button data-p="off">Ausschalten</button><button data-p="leave">D.I.R.K. OS beenden</button>
+</div>
+
+<section id="today" class="panel" hidden>
+  <h2>Heute</h2>
+  <div class="block"><div class="label">Bis zur Gründung</div><div class="big"><span id="days2"></span> Tage</div><div class="phases" id="phases"></div></div>
+  <div class="block"><div class="label">Startkapital <button class="link" id="kEdit">ändern</button></div><div class="big" id="kNow"></div><div class="bar"><i id="kBar"></i></div><div class="dim small" id="kNote"></div></div>
+  <div class="block"><div class="label">Nächste Schritte <span id="tCount"></span></div><div id="tasks"></div></div>
+</section>
+<section id="vault" class="panel" hidden>
+  <h2>Vault</h2>
+  <input id="q" class="field" placeholder="Notiz suchen …" autocomplete="off">
+  <div id="results"></div>
+  <div class="dim small" id="vInfo"></div>
+</section>
+
+<header><span id="days" class="dim"></span><span id="clock"></span></header>
+
+<main id="chat">
+  <div id="empty">
+    <div class="mark xl" id="heroMark"></div>
+    <h1 id="hello"></h1>
+    <p class="dim">Sag einfach, was du brauchst. Ich mach den Rest.</p>
+    <div class="chips" id="chips"></div>
+  </div>
+  <div id="msgs"></div>
+</main>
+
+<footer>
+  <div id="status" hidden><i></i><span></span></div>
+  <form id="form">
+    <textarea id="in" rows="1" placeholder="Schreib mir …"></textarea>
+    <button type="submit" id="send" title="Senden"></button>
+  </form>
+  <div class="foot"><button class="link" id="fresh">Neues Gespräch</button><span class="dim">Enter senden · Shift+Enter neue Zeile · Strg+K suchen</span></div>
+</footer>
+<div id="toast" hidden></div>
+<script src="icons.js"></script>
+<script src="md.js"></script>
+<script src="app.js"></script>
+</body></html>

@@ -1,0 +1,28 @@
+#!/bin/sh
+# Laeuft beim Bauen im neuen System
+set -e
+# Name des Systems
+cat > /etc/os-release <<OS
+PRETTY_NAME="D.I.R.K. OS 1.0"
+NAME="D.I.R.K. OS"
+VERSION_ID="1.0"
+VERSION="1.0"
+ID=dirk
+ID_LIKE=debian
+HOME_URL="https://github.com/rakobrottmar-png"
+OS
+echo "D.I.R.K. OS 1.0 \n \l" > /etc/issue
+echo dirk > /etc/hostname
+# Deutsch als Sprache und Tastatur
+sed -i 's/^# *de_DE.UTF-8/de_DE.UTF-8/' /etc/locale.gen && locale-gen
+echo 'LANG=de_DE.UTF-8' > /etc/default/locale
+printf 'XKBLAYOUT="de"\n' > /etc/default/keyboard
+# Oberflaeche installieren
+cd /opt/dirk-os && npm install --no-audit --no-fund --omit=optional
+chmod +x /opt/dirk-os/linux/session.sh
+# Claude Code
+npm install -g @anthropic-ai/claude-code
+# Obsidian fuer den Vault
+V=$(curl -fsSL https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest | grep -o '"tag_name": *"v[^"]*"' | grep -o '[0-9.]*[0-9]')
+curl -fsSL -o /tmp/obsidian.deb "https://github.com/obsidianmd/obsidian-releases/releases/download/v$V/obsidian_${V}_amd64.deb" && apt-get install -y /tmp/obsidian.deb || true
+rm -f /tmp/obsidian.deb

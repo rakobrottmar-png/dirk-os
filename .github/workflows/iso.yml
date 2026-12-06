@@ -1,0 +1,24 @@
+name: D.I.R.K. OS bauen
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+jobs:
+  iso:
+    runs-on: ubuntu-latest
+    container:
+      image: debian:bookworm
+      options: --privileged
+    steps:
+      - uses: actions/checkout@v4
+      - name: Werkzeuge
+        run: apt-get update && apt-get install -y live-build debootstrap squashfs-tools xorriso curl
+      - name: System bauen
+        run: sh distro/build.sh
+      - name: ISO hochladen
+        uses: actions/upload-artifact@v4
+        with:
+          name: dirk-os-iso
+          path: /tmp/dirk-build/*.iso
+          retention-days: 14
+          compression-level: 0
