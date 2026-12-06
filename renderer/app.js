@@ -1,7 +1,8 @@
 const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAll(s)]
 const esc = escH
 let cfg, busy = false, cur = null
-const ORDER = ['uhr', 'gruendung', 'kapital', 'training', 'schritte', 'fokus', 'notiz', 'vault']
+const ORDER = ['uhr', 'briefing', 'geld', 'gruendung', 'habits', 'pipeline', 'apps', 'wetter', 'schritte', 'fokus', 'notiz', 'training', 'vault']
+const DEF = ['uhr', 'briefing', 'geld', 'habits', 'pipeline', 'gruendung', 'apps', 'wetter', 'schritte', 'fokus']
 
 function toast (t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 2400) }
 
@@ -19,7 +20,7 @@ function shelfLayout (ids) {
   }
   return out
 }
-const visible = () => cfg.widgets || ORDER
+const visible = () => (cfg.widgets || DEF).filter(id => W[id])
 function drawDesk (animate) {
   const desk = $('#desk'); desk.innerHTML = ''
   const lay = { ...shelfLayout(visible()), ...(cfg.layout || {}) }
@@ -100,7 +101,7 @@ $('#closeChat').onclick = () => openChat(false)
 function add (cls, html) { $('#empty').hidden = true; const el = document.createElement('div'); el.className = 'm ' + cls; el.innerHTML = html; $('#msgs').appendChild(el); scroll(); return el }
 const scroll = () => { const c = $('#msgs'); c.scrollTop = c.scrollHeight }
 function setBusy (b, label) {
-  busy = b; $('#send').classList.toggle('busy', b); $('#send').innerHTML = icon(b ? 'stop' : 'up', 17)
+  busy = b; document.body.classList.toggle('busy', b); $('#send').classList.toggle('busy', b); $('#send').innerHTML = icon(b ? 'stop' : 'up', 17)
   $('#status').hidden = !b; if (label) $('#status span').textContent = label
 }
 function send (text, shown) {
@@ -161,15 +162,62 @@ document.addEventListener('click', () => { $('#powerMenu').hidden = true; $('#wM
 $$('#powerMenu button').forEach(b => b.onclick = () => window.os.power(b.dataset.p))
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); $('#in').focus() }
-  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); const q = $('.w[data-id=vault] input'); if (q) q.focus() }
-  if (e.key === 'Escape') { openChat(false); document.activeElement.blur() }
+  if (e.ctrlKey && e.key.toLowerCase() === 'k') { e.preventDefault(); palette('') }
+  if (e.key === 'Escape') { if (!$('#pal').hidden) { $('#pal').hidden = true; return } openChat(false); document.activeElement.blur() }
 })
+
+// ---------- Befehlszeile (Strg+K): Apps, Notizen, Befehle, sonst Claude ----------
+let palItems = [], palSel = 0, palTimer, appList = null
+function palette (q) {
+  $('#pal').hidden = false; const i = $('#palIn'); i.value = q; i.focus(); palRun()
+}
+function commands (q) {
+  const out = [], m = q.match(/^\+?(-?\d+)\s*€?\s*(.*)$/)
+  if (m && +m[1]) out.push({ t: 'Befehl', name: `${+m[1] > 0 ? '+' : ''}${eur(+m[1])} verbuchen`, sub: m[2] || 'Sonstiges', run: async () => { await setC({ income: [...(cfg.income || []), { id: uid(), d: today(), amt: +m[1], src: m[2] || 'Sonstiges' }] }); refreshW('geld'); toast('Verbucht') } })
+  const tm = q.match(/^timer\s*(\d+)/i)
+  if (tm) out.push({ t: 'Befehl', name: `Fokus-Timer ${tm[1]} Minuten`, run: () => startTimer(+tm[1]) })
+  const nt = q.match(/^notiz\s+(.+)/i)
+  if (nt) out.push({ t: 'Befehl', name: 'Auf den Notizzettel', sub: nt[1], run: async () => { await setC({ note: (cfg.note ? cfg.note + '\n' : '') + nt[1] }); refreshW('notiz'); toast('Notiert') } })
+  const kd = q.match(/^kunde\s+(.+?)(\s+(\d+))?$/i)
+  if (kd) out.push({ t: 'Befehl', name: 'Neuer Kunde in der Pipeline', sub: kd[1] + (kd[3] ? ' · ' + eur(+kd[3]) : ''), run: async () => { await setC({ deals: [...(cfg.deals || []), { id: uid(), name: kd[1], amt: +kd[3] || 0, col: 'lead' }] }); refreshW('pipeline'); toast('Kunde angelegt') } })
+  if (!q) [['Mein Tag (KI-Briefing)', () => document.querySelector('.w[data-id=briefing] [data-q=day]')?.click()], ['Fokus 25 Minuten', () => startTimer(25)], ['Aufräumen', () => $('#arrange').click()], ['Neues Gespräch mit Claude', () => $('#fresh').click()]]
+    .forEach(([n, r]) => out.push({ t: 'Befehl', name: n, run: r }))
+  return out
+}
+function startTimer (min) {
+  if (!visible().includes('fokus')) toggleWidget('fokus')
+  setTimeout(() => { const el = $('.w[data-id=fokus]'); if (!el) return; el.__set && el.__set(min); toast('Fokus ' + min + ' Minuten läuft') }, 80)
+}
+async function palRun () {
+  const q = $('#palIn').value.trim(), ql = q.toLowerCase()
+  if (!appList) appList = await window.os.apps()
+  const apps = appList.filter(a => !ql || a.name.toLowerCase().includes(ql)).slice(0, ql ? 6 : 8).map(a => ({ t: 'App', name: a.name, id: a.id, run: () => { window.os.openApp(a.id); toast(a.name + ' startet') } }))
+  const notes = ql.length > 1 ? (await window.os.search(q)).slice(0, 5).map(h => ({ t: 'Notiz', name: h.name, sub: h.folder, run: () => window.os.note(h.name) })) : []
+  palItems = [...commands(q), ...apps, ...notes]
+  if (q) palItems.push({ t: 'Claude', name: 'Claude fragen: ' + q, run: () => send(q) })
+  palSel = 0; palDraw()
+}
+function palDraw () {
+  $('#palList').innerHTML = palItems.map((it, i) => `<div class="pi ${i === palSel ? 'sel' : ''}" data-i="${i}"><span class="pt">${it.t}</span><b>${esc(it.name)}</b>${it.sub ? `<span class="muted">${esc(it.sub)}</span>` : ''}</div>`).join('') || '<div class="muted" style="padding:14px">Nichts gefunden.</div>'
+  $$('.pi').forEach(el => { el.onclick = () => palGo(+el.dataset.i); el.onmousemove = () => { if (palSel !== +el.dataset.i) { palSel = +el.dataset.i; palDraw() } } })
+  const s = $('.pi.sel'); if (s) s.scrollIntoView({ block: 'nearest' })
+}
+function palGo (i) { const it = palItems[i]; if (!it) return; $('#pal').hidden = true; it.run() }
+$('#palIn').oninput = () => { clearTimeout(palTimer); palTimer = setTimeout(palRun, 110) }
+$('#palIn').onkeydown = e => {
+  if (e.key === 'ArrowDown') { palSel = Math.min(palItems.length - 1, palSel + 1); palDraw(); e.preventDefault() }
+  if (e.key === 'ArrowUp') { palSel = Math.max(0, palSel - 1); palDraw(); e.preventDefault() }
+  if (e.key === 'Enter') { e.preventDefault(); palGo(palSel) }
+}
+$('#pal').onclick = e => { if (e.target.id === 'pal') $('#pal').hidden = true }
+$('#palBtn').onclick = e => { e.stopPropagation(); palette('') }
 addEventListener('online', net); addEventListener('offline', net)
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(relayout, 200) })
 
 ;(async () => {
   ['#bootMark', '#topMark', '#barMark'].forEach(s => $(s).innerHTML = MARK)
   $('#wBtn').innerHTML = icon('grid', 15) + 'Widgets'; $('#arrange').innerHTML = icon('layout', 15) + 'Ordnen'
+  $('#palBtn').innerHTML = icon('search', 15) + 'Suchen <kbd>Strg K</kbd>'; $('#palIcon').innerHTML = icon('search', 18)
   $('#powerBtn').innerHTML = icon('power', 17); $('#send').innerHTML = icon('up', 17)
   $('#fresh').innerHTML = icon('plus', 17); $('#closeChat').innerHTML = icon('x', 16)
   cfg = await window.os.cfg()

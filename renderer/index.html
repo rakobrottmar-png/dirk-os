@@ -8,6 +8,7 @@
 <header id="top">
   <div class="brand"><span class="mark sm" id="topMark"></span>D.I.R.K. OS</div>
   <div class="tb">
+    <button class="pill" id="palBtn" title="Suchen"></button>
     <button class="pill" id="wBtn" title="Widgets"></button>
     <button class="pill" id="arrange" title="Ordnen"></button>
   </div>
@@ -38,9 +39,11 @@
   <kbd>Strg Leertaste</kbd>
   <button type="submit" id="send" title="Senden"></button>
 </form>
+<div id="pal" hidden><div class="pbox"><div class="prow"><span id="palIcon"></span><input id="palIn" placeholder="App, Notiz, Befehl oder Frage … (z. B. +200 IT-Auftrag, timer 10, kunde Café Ruf 400)" autocomplete="off"></div><div id="palList"></div></div></div>
 <div id="toast" hidden></div>
 <script src="icons.js"></script>
 <script src="md.js"></script>
 <script src="widgets.js"></script>
+<script src="widgets2.js"></script>
 <script src="app.js"></script>
 </body></html>

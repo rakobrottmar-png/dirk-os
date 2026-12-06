@@ -73,6 +73,7 @@ const W = {
         run = setInterval(() => { left--; if (left <= 0) { stop(); left = total; beep(); toast('Zeit um. Kurz bewegen, dann weiter.') } draw() }, 1000); draw()
       }
       el.querySelector('[data-k=r]').onclick = () => { stop(); left = total; draw() }
+      el.__set = m => { stop(); total = left = m * 60; el.querySelectorAll('.seg button').forEach(x => x.classList.toggle('on', +x.dataset.m === m)); el.querySelector('[data-k=go]').click() }
       draw()
     } },
   vault: { title: 'Vault', icon: 'vault', w: 330, h: 300,

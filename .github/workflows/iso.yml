@@ -6,19 +6,23 @@ on:
 jobs:
   iso:
     runs-on: ubuntu-latest
-    container:
-      image: debian:bookworm
-      options: --privileged -v /mnt:/mnt
     steps:
       - uses: actions/checkout@v5
-      - name: Werkzeuge
-        run: apt-get update && apt-get install -y live-build debootstrap squashfs-tools xorriso curl
-      - name: System bauen
-        run: BUILD_DIR=/mnt/dirk-build sh distro/build.sh
+      - name: Platz auf dem Cloud-Rechner schaffen
+        run: |
+          df -h /
+          sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost /usr/local/.ghcup
+          sudo docker image prune --all --force || true
+          df -h /
+      - name: System bauen (in Debian)
+        run: |
+          sudo docker run --rm --privileged -v "$PWD":/src -w /src debian:bookworm sh -c \
+            "apt-get update && apt-get install -y live-build debootstrap squashfs-tools xorriso curl && BUILD_DIR=/src/out/build sh distro/build.sh && mv /src/out/build/*.iso /src/out/"
+          ls -la out/*.iso
       - name: ISO hochladen
         uses: actions/upload-artifact@v4
         with:
           name: dirk-os-iso
-          path: /mnt/dirk-build/*.iso
+          path: out/*.iso
           retention-days: 14
           compression-level: 0

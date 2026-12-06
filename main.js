@@ -57,7 +57,7 @@ function search (q) {
   for (const f of walk(cfg.vault)) {
     const name = path.basename(f, '.md')
     let txt = ''
-    try { txt = fs.readFileSync(f, 'utf8') } catch { continue }
+    try { txt = plain(fs.readFileSync(f, 'utf8')) } catch { continue }
     const low = txt.toLowerCase(), inName = name.toLowerCase().includes(q), at = low.indexOf(q)
     if (!inName && at < 0) continue
     const snip = at < 0 ? '' : plain(txt.slice(Math.max(0, at - 50), at + 90).replace(/\s+/g, ' '))
@@ -111,6 +111,65 @@ function openLogin () {
   if (WIN) spawn('cmd', ['/c', 'start', 'cmd', '/k', CLAUDE], { cwd: workDir(), detached: true, stdio: 'ignore', env: aboEnv() }).unref()
   else spawn('x-terminal-emulator', ['-e', CLAUDE], { cwd: workDir(), detached: true, stdio: 'ignore', env: aboEnv() }).unref()
 }
+// Kurze KI-Antwort fuer Widgets: eigenes Gespraech, darf nur lesen (Vault), nichts aendern
+function quick (prompt) {
+  return new Promise(resolve => {
+    const args = ['-p', '--output-format', 'json', '--allowedTools', 'Read', 'Grep', 'Glob', '--append-system-prompt',
+      'Du antwortest fuer ein kleines Widget in D.I.R.K. OS. Deutsch, ohne Emojis, hoechstens 6 kurze Zeilen, Markdown-Liste erlaubt. Nichts aendern, nur lesen.']
+    let out = '', p
+    try { p = spawn(CLAUDE, args, { cwd: workDir(), windowsHide: true, env: aboEnv() }) } catch (err) { return resolve({ error: String(err) }) }
+    p.stdout.on('data', d => out += d); p.stderr.on('data', () => {})
+    p.on('error', err => resolve({ error: 'Claude nicht gefunden: ' + err.message }))
+    p.on('close', () => {
+      try { const r = JSON.parse(out.trim().split('\n').pop()); resolve(r.is_error ? { error: r.result, login: /logged in|login/i.test(r.result || '') } : { text: r.result }) } catch { resolve({ error: 'Keine Antwort bekommen.' }) }
+    })
+    p.stdin.end(prompt)
+  })
+}
+
+// ---- Apps: alle Programme wie gewohnt starten ----
+let appCache = null
+function listApps () {
+  if (appCache) return appCache
+  const out = new Map()
+  if (WIN) {
+    const dirs = [path.join(os.homedir(), 'Desktop'), path.join(process.env.APPDATA || '', 'Microsoft\\Windows\\Start Menu\\Programs'), path.join(process.env.ProgramData || 'C:\\ProgramData', 'Microsoft\\Windows\\Start Menu\\Programs')]
+    const rec = (d, depth) => { let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }) } catch { return }
+      for (const e of l) { const p = path.join(d, e.name)
+        if (e.isDirectory() && depth < 3) rec(p, depth + 1)
+        else if (/\.(lnk|url)$/i.test(e.name)) { const n = e.name.replace(/\.(lnk|url)$/i, ''); if (!/uninstall|deinstall|readme|hilfe|help|website|release notes/i.test(n) && !out.has(n.toLowerCase())) out.set(n.toLowerCase(), { name: n, id: p }) } } }
+    dirs.forEach(d => rec(d, 0))
+  } else {
+    const dirs = ['/usr/share/applications', path.join(os.homedir(), '.local/share/applications'), '/var/lib/flatpak/exports/share/applications']
+    for (const d of dirs) { let l = []; try { l = fs.readdirSync(d) } catch { continue }
+      for (const f of l.filter(x => x.endsWith('.desktop'))) {
+        let t = ''; try { t = fs.readFileSync(path.join(d, f), 'utf8').split(/\n\[/)[0] } catch { continue }
+        const get = k => (t.match(new RegExp('^' + k + '=(.*)$', 'm')) || [])[1]
+        if (get('NoDisplay') === 'true' || get('Type') !== 'Application' || !get('Exec')) continue
+        const n = get('Name[de]') || get('Name'); if (!out.has(n.toLowerCase())) out.set(n.toLowerCase(), { name: n, id: path.join(d, f), exec: get('Exec').replace(/ ?%[a-zA-Z]/g, '') })
+      } }
+  }
+  appCache = [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'))
+  return appCache
+}
+function openApp (id) {
+  const a = listApps().find(x => x.id === id); if (!a) return false
+  if (WIN) shell.openPath(a.id)
+  else { const p = spawn(a.exec, { shell: true, detached: true, stdio: 'ignore' }); p.on('error', () => {}); p.unref() }
+  return true
+}
+async function appIcon (id) {
+  if (!WIN) return null
+  try { return (await app.getFileIcon(id, { size: 'large' })).toDataURL() } catch { return null }
+}
+// Wetter in Leutkirch (Open-Meteo, ohne Konto und ohne Schluessel)
+async function weather () {
+  try {
+    const r = await fetch('https://api.open-meteo.com/v1/forecast?latitude=47.83&longitude=10.02&current=temperature_2m,weather_code,wind_speed_10m&daily=temperature_2m_max,temperature_2m_min,weather_code&timezone=Europe%2FBerlin&forecast_days=4')
+    return await r.json()
+  } catch { return null }
+}
+
 function openNote (name) { shell.openExternal('obsidian://open?vault=' + encodeURIComponent(path.basename(cfg.vault)) + '&file=' + encodeURIComponent(name)) }
 
 let win
@@ -139,6 +198,11 @@ ipcMain.handle('new', () => { delete cfg.session; saveCfg() })
 ipcMain.handle('login', () => openLogin())
 ipcMain.handle('open', (e, u) => { if (/^(https?|obsidian):/.test(u)) shell.openExternal(u) })
 ipcMain.handle('note', (e, n) => openNote(n))
+ipcMain.handle('quick', (e, p) => quick(p))
+ipcMain.handle('apps', () => listApps().map(a => ({ name: a.name, id: a.id })))
+ipcMain.handle('app:open', (e, id) => openApp(id))
+ipcMain.handle('app:icon', (e, id) => appIcon(id))
+ipcMain.handle('weather', () => weather())
 ipcMain.handle('power', (e, what) => {
   if (what === 'leave') { if (!WIN) try { fs.writeFileSync('/tmp/dirk-os-quit', '1') } catch {} ; return app.quit() }
   const cmds = WIN ? { off: 'shutdown /s /t 0', restart: 'shutdown /r /t 0', lock: 'rundll32.exe user32.dll,LockWorkStation' }
