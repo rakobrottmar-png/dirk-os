@@ -196,7 +196,13 @@ function create () {
   if (process.env.DIRK_SHOT) setTimeout(async () => { fs.writeFileSync(process.env.DIRK_SHOT, (await win.webContents.capturePage()).toPNG()); app.quit() }, +process.env.DIRK_WAIT || 3000)
 }
 
-ipcMain.handle('cfg', () => ({ ...cfg, platform: process.platform, user: os.userInfo().username }))
+// Anzeigename: unter Linux der volle Name aus /etc/passwd (z. B. "Jakob"), sonst der Benutzername
+function userName () {
+  const u = os.userInfo().username
+  if (!WIN) try { const l = fs.readFileSync('/etc/passwd', 'utf8').split(String.fromCharCode(10)).find(x => x.startsWith(u + ':')); const full = l && l.split(':')[4].split(',')[0].trim(); if (full) return full } catch {}
+  return u
+}
+ipcMain.handle('cfg', () => ({ ...cfg, platform: process.platform, user: userName() }))
 ipcMain.handle('cfg:set', (e, patch) => { cfg = { ...cfg, ...patch }; saveCfg(); return cfg })
 ipcMain.handle('tasks', () => tasks())
 ipcMain.handle('task:done', (e, t) => doneTask(t))

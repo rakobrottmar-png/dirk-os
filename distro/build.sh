@@ -8,7 +8,7 @@ lb config \
   --debian-installer live --debian-installer-gui false \
   --iso-application "D.I.R.K." --iso-volume "DIRK_OS" --iso-publisher "D.I.R.K." \
   --image-name dirk-os \
-  --bootappend-live "boot=live components quiet splash locales=de_DE.UTF-8 keyboard-layouts=de username=dirk hostname=dirk"
+  --bootappend-live "boot=live components quiet splash locales=de_DE.UTF-8 keyboard-layouts=de username=jakob user-fullname=Jakob hostname=dirk"
 cp "$ROOT/distro/lists/"* config/package-lists/
 cp -r "$ROOT/distro/includes/." config/includes.chroot/
 mkdir -p config/includes.chroot/opt/dirk-os
