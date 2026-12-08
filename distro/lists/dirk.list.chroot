@@ -35,3 +35,11 @@ pciutils
 gamemode
 mesa-vulkan-drivers
 chromium
+firmware-iwlwifi
+firmware-realtek
+firmware-misc-nonfree
+firmware-sof-signed
+firmware-intel-sound
+alsa-ucm-conf
+shim-signed
+grub-efi-amd64-signed
