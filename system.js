@@ -1,0 +1,365 @@
+// D.I.R.K. System: Einstellungen, Dateien, Speicher, Apps.
+// Unter Linux (dem echten D.I.R.K.-System) funktioniert alles. Unter Windows laeuft es nur zum Testen, manches nur zum Ansehen.
+// Befehle laufen immer mit festen Argumenten (execFile, keine Shell), Eingaben werden nie als Befehl ausgefuehrt.
+const { ipcMain, shell, app } = require('electron')
+const path = require('path'), fs = require('fs'), fsp = fs.promises, os = require('os')
+const { execFile, spawn } = require('child_process')
+
+const WIN = process.platform === 'win32'
+const run = (cmd, args, timeout = 8000) => new Promise(res => execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 16e6 }, (err, out, eo) =>
+  res({ ok: !err, out: String(out || ''), err: String(eo || (err && err.message) || '').trim() })))
+const ps = cmd => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], 12000)
+const nope = { unsupported: true }
+const isAbs = p => typeof p === 'string' && path.isAbsolute(p) && !p.includes('\0')
+
+// Sichtbares Terminal fuer Dinge, die ein Passwort brauchen (sudo). Der Nutzer tippt es dort selbst und bestaetigt selbst.
+function terminal (args) {
+  if (WIN) return false
+  const p = spawn('x-terminal-emulator', ['-e', ...args], { detached: true, stdio: 'ignore' }); p.on('error', () => {}); p.unref(); return true
+}
+
+// ---------- System ----------
+function info () {
+  const c = os.cpus()
+  return {
+    name: 'D.I.R.K.', version: app.getVersion(), test: WIN,
+    base: WIN ? 'Testversion' : 'Linux-Kern ' + os.release(),
+    host: os.hostname(), user: os.userInfo().username, cpu: c[0] ? c[0].model.replace(/\s+/g, ' ').trim() : '', cores: c.length,
+    ram: os.totalmem(), ramFree: os.freemem(), up: os.uptime(), arch: os.arch()
+  }
+}
+
+// ---------- WLAN ----------
+const splitT = l => l.split(/(?<!\\):/).map(s => s.replace(/\\:/g, ':'))
+async function wifi () {
+  if (WIN) {
+    const cur = (await run('netsh', ['wlan', 'show', 'interfaces'])).out
+    const ssid = (cur.match(/^\s*SSID\s*:\s*(.+)$/m) || [])[1], sig = (cur.match(/^\s*(Signal)\s*:\s*(\d+)/m) || [])[2]
+    const list = (await run('netsh', ['wlan', 'show', 'networks', 'mode=bssid'])).out
+    const nets = []; let n = null
+    for (const l of list.split(/\r?\n/)) {
+      const s = l.match(/^SSID \d+ : (.*)$/); if (s) { n = { ssid: s[1].trim(), signal: 0, secure: true }; if (n.ssid) nets.push(n); continue }
+      const g = l.match(/^\s*Signal\s*:\s*(\d+)/); if (g && n) n.signal = Math.max(n.signal, +g[1])
+      const a = l.match(/^\s*(Authentifizierung|Authentication)\s*:\s*(.*)$/); if (a && n) n.secure = !/open|offen/i.test(a[2])
+    }
+    nets.forEach(x => x.active = x.ssid === (ssid || '').trim())
+    if (ssid && !nets.find(x => x.active)) nets.unshift({ ssid: ssid.trim(), signal: +sig || 0, secure: true, active: true })
+    return { on: true, nets: nets.sort((a, b) => b.active - a.active || b.signal - a.signal), readOnly: true }
+  }
+  const radio = (await run('nmcli', ['radio', 'wifi'])).out.trim()
+  const r = await run('nmcli', ['-t', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'dev', 'wifi', 'list', '--rescan', 'auto'], 15000)
+  if (!r.ok && !radio) return { error: 'WLAN-Verwaltung (NetworkManager) nicht gefunden.' }
+  const seen = new Map()
+  for (const l of r.out.split('\n').filter(Boolean)) {
+    const [use, ssid, sig, sec] = splitT(l); if (!ssid) continue
+    const o = { ssid, signal: +sig || 0, secure: !!sec && sec !== '--', active: use === '*' }
+    const old = seen.get(ssid); if (!old || o.active || o.signal > old.signal) seen.set(ssid, o)
+  }
+  return { on: radio === 'enabled', nets: [...seen.values()].sort((a, b) => b.active - a.active || b.signal - a.signal) }
+}
+async function wifiSet (o) {
+  if (WIN) return nope
+  if (typeof o.on === 'boolean') return run('nmcli', ['radio', 'wifi', o.on ? 'on' : 'off'])
+  if (o.disconnect) { const d = (await run('nmcli', ['-t', '-f', 'DEVICE,TYPE', 'dev'])).out.split('\n').map(splitT).find(x => x[1] === 'wifi'); return d ? run('nmcli', ['dev', 'disconnect', d[0]]) : { ok: false } }
+  if (typeof o.ssid !== 'string' || !o.ssid) return { ok: false }
+  // Passwort kommt aus dem Eingabefeld des Nutzers und geht direkt an NetworkManager
+  const args = ['dev', 'wifi', 'connect', o.ssid]; if (o.pw) args.push('password', String(o.pw))
+  const r = await run('nmcli', args, 30000)
+  return { ok: r.ok, err: r.ok ? '' : (/Secrets were required|password/i.test(r.err) ? 'Falsches Passwort.' : r.err) }
+}
+
+// ---------- Bluetooth ----------
+async function bt () {
+  if (WIN) {
+    const r = await ps("Get-PnpDevice -Class Bluetooth -PresentOnly | Where-Object { $_.FriendlyName -notmatch 'Enumerator|Adapter|Protocol|Service|RFCOMM|LE Generic|Avrcp|Transport|Wireless Bluetooth' } | ForEach-Object { $_.FriendlyName + '|' + $_.Status }")
+    return { on: true, readOnly: true, devices: r.out.split(/\r?\n/).filter(Boolean).map(l => { const [name, st] = l.split('|'); return { name, mac: '', paired: true, connected: st === 'OK' } }) }
+  }
+  const show = await run('bluetoothctl', ['show'])
+  if (!show.ok || !show.out.trim()) return { error: 'Kein Bluetooth gefunden.' }
+  const on = /Powered: yes/.test(show.out)
+  let list = (await run('bluetoothctl', ['devices', 'Paired'])).out
+  if (!list.trim()) list = (await run('bluetoothctl', ['paired-devices'])).out
+  const devices = []
+  for (const l of list.split('\n')) {
+    const m = l.match(/^Device ([0-9A-F:]{17}) (.*)$/i); if (!m) continue
+    const i = (await run('bluetoothctl', ['info', m[1]])).out
+    devices.push({ mac: m[1], name: m[2], paired: true, connected: /Connected: yes/.test(i) })
+  }
+  return { on, devices }
+}
+const MAC = /^[0-9A-F]{2}(:[0-9A-F]{2}){5}$/i
+async function btSet (o) {
+  if (WIN) return nope
+  if (typeof o.on === 'boolean') return run('bluetoothctl', ['power', o.on ? 'on' : 'off'])
+  if (o.scan) {
+    await run('bluetoothctl', ['--timeout', '8', 'scan', 'on'], 12000)
+    const all = (await run('bluetoothctl', ['devices'])).out
+    return { found: all.split('\n').map(l => l.match(/^Device ([0-9A-F:]{17}) (.*)$/i)).filter(Boolean).map(m => ({ mac: m[1], name: m[2] })).filter(d => !/^([0-9A-F]{2}-){5}/i.test(d.name)) }
+  }
+  if (!MAC.test(o.mac || '')) return { ok: false }
+  if (o.do === 'pair') { const p = await run('bluetoothctl', ['pair', o.mac], 30000); await run('bluetoothctl', ['trust', o.mac]); const c = await run('bluetoothctl', ['connect', o.mac], 20000); return { ok: p.ok || c.ok } }
+  if (o.do === 'connect') return run('bluetoothctl', ['connect', o.mac], 20000)
+  if (o.do === 'disconnect') return run('bluetoothctl', ['disconnect', o.mac])
+  if (o.do === 'remove') return run('bluetoothctl', ['remove', o.mac])
+  return { ok: false }
+}
+
+// ---------- Ton ----------
+async function sound () {
+  if (WIN) return nope
+  const r = await run('wpctl', ['get-volume', '@DEFAULT_AUDIO_SINK@'])
+  const m = r.out.match(/Volume:\s*([\d.]+)/); if (!m) return { error: 'Kein Lautsprecher gefunden.' }
+  const mic = (await run('wpctl', ['get-volume', '@DEFAULT_AUDIO_SOURCE@'])).out.match(/Volume:\s*([\d.]+)/)
+  return { vol: Math.round(+m[1] * 100), muted: /MUTED/.test(r.out), mic: mic ? Math.round(+mic[1] * 100) : null }
+}
+async function soundSet (o) {
+  if (WIN) return nope
+  const dev = o.mic ? '@DEFAULT_AUDIO_SOURCE@' : '@DEFAULT_AUDIO_SINK@'
+  if (o.mute) return run('wpctl', ['set-mute', dev, 'toggle'])
+  const v = Math.max(0, Math.min(150, Math.round(+o.vol || 0)))
+  return run('wpctl', ['set-volume', '-l', '1.5', dev, (v / 100).toFixed(2)])
+}
+
+// ---------- Bildschirm ----------
+async function display () {
+  const out = { brightness: null, outputs: [] }
+  if (WIN) {
+    const b = await ps('(Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightness -ErrorAction SilentlyContinue).CurrentBrightness')
+    if (/^\d+/.test(b.out.trim())) out.brightness = +b.out.trim().split(/\s+/)[0]
+    const { screen } = require('electron'); const d = screen.getPrimaryDisplay()
+    out.outputs = [{ name: 'Bildschirm 1', current: d.size.width * d.scaleFactor + 'x' + d.size.height * d.scaleFactor, modes: [], readOnly: true }]
+    return out
+  }
+  const b = await run('brightnessctl', ['-m']); const bm = b.out.split(',')
+  if (b.ok && bm[3]) out.brightness = parseInt(bm[3])
+  const x = (await run('xrandr', ['--query'])).out; let o = null
+  for (const l of x.split('\n')) {
+    const c = l.match(/^(\S+) connected/); if (c) { o = { name: c[1], current: '', modes: [] }; out.outputs.push(o); continue }
+    if (/^\S/.test(l)) { o = null; continue }
+    const m = l.match(/^\s+(\d+x\d+)\s+(.*)$/); if (m && o) { o.modes.push(m[1]); if (m[2].includes('*')) o.current = m[1] }
+  }
+  return out
+}
+async function displaySet (o) {
+  if (o.brightness != null) {
+    const v = Math.max(5, Math.min(100, Math.round(+o.brightness)))
+    if (WIN) return ps(`Get-CimInstance -Namespace root/WMI -ClassName WmiMonitorBrightnessMethods | Invoke-CimMethod -MethodName WmiSetBrightness -Arguments @{ Timeout = 1; Brightness = ${v} } | Out-Null`)
+    return run('brightnessctl', ['set', v + '%'])
+  }
+  if (WIN) return nope
+  if (/^[\w.-]+$/.test(o.output || '') && /^\d+x\d+$/.test(o.mode || '')) return run('xrandr', ['--output', o.output, '--mode', o.mode])
+  return { ok: false }
+}
+
+// ---------- Datum, Updates, Konto ----------
+async function clock () {
+  if (WIN) { const z = await run('tzutil', ['/g']); return { tz: z.out.trim(), ntp: true, readOnly: true } }
+  const tz = (await run('timedatectl', ['show', '-p', 'Timezone', '--value'])).out.trim()
+  const ntp = (await run('timedatectl', ['show', '-p', 'NTP', '--value'])).out.trim() === 'yes'
+  return { tz, ntp }
+}
+async function updates () {
+  if (WIN) return nope
+  const a = await run('apt', ['list', '--upgradable'], 20000)
+  const apt = a.out.split('\n').filter(l => l.includes('/') && !l.startsWith('Listing') && !l.startsWith('Auflistung')).length
+  const f = await run('flatpak', ['remote-ls', '--updates', '--columns=application'], 30000)
+  return { apt, flatpak: f.ok ? f.out.split('\n').filter(Boolean).length : 0 }
+}
+function updateNow () { return terminal(['sh', '-c', 'echo "D.I.R.K. wird aktualisiert. Dein Passwort eingeben:"; sudo apt update && sudo apt full-upgrade; flatpak update; echo; echo "Fertig. Fenster mit Enter schliessen."; read x']) }
+function passwd () { return terminal(['sh', '-c', 'echo "Passwort aendern:"; passwd; echo "Enter zum Schliessen"; read x']) }
+
+// ---------- Dateien ----------
+const HOME = os.homedir()
+function places (vault) {
+  const pick = (...names) => names.map(n => path.join(HOME, n)).find(p => fs.existsSync(p))
+  const list = [
+    ['Persönlicher Ordner', HOME, 'home'], ['Schreibtisch', pick('Schreibtisch', 'Desktop'), 'desk'], ['Dokumente', pick('Dokumente', 'Documents'), 'doc'],
+    ['Downloads', pick('Downloads'), 'down'], ['Bilder', pick('Bilder', 'Pictures'), 'img'], ['Musik', pick('Musik', 'Music'), 'music'], ['Videos', pick('Videos'), 'video'],
+    ['Vault', fs.existsSync(vault) ? vault : null, 'vault']
+  ]
+  return list.filter(x => x[1]).map(([name, p, ic]) => ({ name, path: p, icon: ic }))
+}
+async function list (dir, hidden) {
+  if (!isAbs(dir)) return { error: 'Ungültiger Ordner' }
+  let ents
+  try { ents = await fsp.readdir(dir, { withFileTypes: true }) } catch (e) { return { error: e.code === 'EACCES' || e.code === 'EPERM' ? 'Kein Zugriff auf diesen Ordner.' : 'Ordner nicht gefunden.' } }
+  const items = []
+  for (const e of ents.slice(0, 3000)) {
+    if (!hidden && (e.name.startsWith('.') || /^(desktop\.ini|thumbs\.db|ntuser\.)/i.test(e.name) || e.name.startsWith('$'))) continue
+    const p = path.join(dir, e.name); let st = null
+    try { st = await fsp.stat(p) } catch { continue }
+    items.push({ name: e.name, path: p, dir: st.isDirectory(), size: st.isDirectory() ? 0 : st.size, mtime: st.mtimeMs, ext: st.isDirectory() ? '' : path.extname(e.name).slice(1).toLowerCase() })
+  }
+  items.sort((a, b) => b.dir - a.dir || a.name.localeCompare(b.name, 'de', { numeric: true }))
+  const parent = path.dirname(dir)
+  return { dir, parent: parent !== dir ? parent : null, items }
+}
+const okName = n => typeof n === 'string' && n.trim() && !/[\\/\0]/.test(n) && n !== '.' && n !== '..' && !(WIN && /[<>:"|?*]/.test(n))
+async function fileOp (o) {
+  try {
+    if (o.op === 'open') { if (!isAbs(o.path)) return { ok: false }; const e = await shell.openPath(o.path); return { ok: !e, err: e } }
+    if (o.op === 'show') { if (isAbs(o.path)) shell.showItemInFolder(o.path); return { ok: true } }
+    if (o.op === 'mkdir') {
+      if (!isAbs(o.dir) || !okName(o.name)) return { ok: false, err: 'Ungültiger Name' }
+      let n = o.name.trim(), p = path.join(o.dir, n), i = 2; while (fs.existsSync(p)) p = path.join(o.dir, `${n} (${i++})`)
+      await fsp.mkdir(p); return { ok: true, path: p }
+    }
+    if (o.op === 'newfile') {
+      if (!isAbs(o.dir) || !okName(o.name)) return { ok: false, err: 'Ungültiger Name' }
+      const p = path.join(o.dir, o.name.trim()); if (fs.existsSync(p)) return { ok: false, err: 'Gibt es schon.' }
+      await fsp.writeFile(p, '', { flag: 'wx' }); return { ok: true, path: p }
+    }
+    if (o.op === 'rename') {
+      if (!isAbs(o.path) || !okName(o.name)) return { ok: false, err: 'Ungültiger Name' }
+      const to = path.join(path.dirname(o.path), o.name.trim()); if (to === o.path) return { ok: true }
+      if (fs.existsSync(to)) return { ok: false, err: 'Diesen Namen gibt es hier schon.' }
+      await fsp.rename(o.path, to); return { ok: true, path: to }
+    }
+    if (o.op === 'trash') { // in den Papierkorb, nicht endgueltig loeschen
+      for (const p of (o.paths || []).filter(isAbs)) await shell.trashItem(p)
+      return { ok: true }
+    }
+    if (o.op === 'paste') { // kopieren oder verschieben, nie etwas ueberschreiben
+      if (!isAbs(o.dir)) return { ok: false }
+      for (const src of (o.paths || []).filter(isAbs)) {
+        const base = path.basename(src), ext = path.extname(base), stem = ext ? base.slice(0, -ext.length) : base
+        let to = path.join(o.dir, base), i = 2
+        if (to === src && o.cut) continue
+        if ((to + path.sep).startsWith(src + path.sep)) return { ok: false, err: 'Ein Ordner kann nicht in sich selbst.' }
+        while (fs.existsSync(to)) to = path.join(o.dir, `${stem} (${i++})${ext}`)
+        if (o.cut) { try { await fsp.rename(src, to) } catch (e) { if (e.code !== 'EXDEV') throw e; await fsp.cp(src, to, { recursive: true, errorOnExist: true, force: false }); await shell.trashItem(src) } }
+        else await fsp.cp(src, to, { recursive: true, errorOnExist: true, force: false })
+      }
+      return { ok: true }
+    }
+  } catch (e) { return { ok: false, err: e.code === 'EACCES' || e.code === 'EPERM' ? 'Keine Berechtigung.' : e.message } }
+  return { ok: false }
+}
+
+// ---------- Speicher ----------
+async function drives () {
+  const out = []
+  if (WIN) {
+    for (const L of 'CDEFGHIJKLMNOPQRSTUVWXYZ') {
+      const root = L + ':\\'; if (!fs.existsSync(root)) continue
+      try { const s = await fsp.statfs(root); const total = s.blocks * s.bsize; if (total) out.push({ name: 'Laufwerk ' + L + ':', path: root, total, free: s.bavail * s.bsize }) } catch {}
+    }
+    return out
+  }
+  let m = ''; try { m = fs.readFileSync('/proc/mounts', 'utf8') } catch {}
+  const seen = new Set()
+  for (const l of m.split('\n')) {
+    const [dev, mnt, type] = l.split(' '); if (!dev || !dev.startsWith('/dev/') || /loop|squash/.test(dev + type) || seen.has(dev)) continue
+    const target = mnt.replace(/\\040/g, ' '); if (target.startsWith('/boot')) continue
+    seen.add(dev)
+    try { const s = await fsp.statfs(target); out.push({ name: target === '/' ? 'System' : path.basename(target), path: target, total: s.blocks * s.bsize, free: s.bavail * s.bsize, dev }) } catch {}
+  }
+  return out
+}
+// Groesse von Ordnern zaehlen (mit Zeitlimit, damit nichts haengt). Merkt sich die groessten Dateien.
+async function sizeOf (dir, deadline, big) {
+  let total = 0, stack = [dir]
+  while (stack.length) {
+    if (Date.now() > deadline) return { total, partial: true }
+    const d = stack.pop(); let ents
+    try { ents = await fsp.readdir(d, { withFileTypes: true }) } catch { continue }
+    for (const e of ents) {
+      const p = path.join(d, e.name)
+      if (e.isSymbolicLink()) continue
+      if (e.isDirectory()) { if (!/^(node_modules|\.git)$/.test(e.name) || stack.length < 5000) stack.push(p); continue }
+      try { const s = await fsp.stat(p); total += s.size; if (s.size > 50e6) { big.push({ name: e.name, path: p, size: s.size }); big.sort((a, b) => b.size - a.size); big.length = Math.min(big.length, 12) } } catch {}
+    }
+  }
+  return { total, partial: false }
+}
+async function storage (vault) {
+  const deadline = Date.now() + 9000, big = [], cats = []
+  for (const pl of places(vault).filter(p => p.icon !== 'home' && p.icon !== 'vault')) { const s = await sizeOf(pl.path, deadline, big); cats.push({ name: pl.name, path: pl.path, size: s.total, partial: s.partial }) }
+  const trashDir = WIN ? null : path.join(HOME, '.local/share/Trash')
+  const trash = trashDir && fs.existsSync(trashDir) ? (await sizeOf(path.join(trashDir, 'files'), deadline + 2000, [])).total : null
+  return { drives: await drives(), cats, big, trash, partial: Date.now() > deadline }
+}
+async function emptyTrash () {
+  if (WIN) return nope
+  const r = await run('gio', ['trash', '--empty'])
+  if (r.ok) return { ok: true }
+  const t = path.join(HOME, '.local/share/Trash')
+  for (const sub of ['files', 'info']) { try { await fsp.rm(path.join(t, sub), { recursive: true, force: true }); await fsp.mkdir(path.join(t, sub)) } catch {} }
+  return { ok: true }
+}
+
+// ---------- Apps: laufende Programme, Store ----------
+async function procs () {
+  if (WIN) {
+    const r = await run('tasklist', ['/fo', 'csv', '/nh'])
+    const map = new Map()
+    for (const l of r.out.split(/\r?\n/)) {
+      const c = l.match(/"([^"]*)"/g); if (!c || c.length < 5) continue
+      const [name, pid, , , mem] = c.map(x => x.slice(1, -1)); const kb = parseInt(mem.replace(/\D/g, '')) || 0
+      const k = name.toLowerCase(), o = map.get(k) || { name: name.replace(/\.exe$/i, ''), pids: [], mem: 0, cpu: null }
+      o.pids.push(+pid); o.mem += kb * 1024; map.set(k, o)
+    }
+    return [...map.values()].sort((a, b) => b.mem - a.mem).slice(0, 40)
+  }
+  const r = await run('ps', ['-u', os.userInfo().username, '-o', 'pid=,rss=,pcpu=,comm='])
+  const map = new Map()
+  for (const l of r.out.split('\n')) {
+    const m = l.trim().match(/^(\d+)\s+(\d+)\s+([\d.]+)\s+(.+)$/); if (!m) continue
+    const k = m[4], o = map.get(k) || { name: k, pids: [], mem: 0, cpu: 0 }
+    o.pids.push(+m[1]); o.mem += +m[2] * 1024; o.cpu += +m[3]; map.set(k, o)
+  }
+  return [...map.values()].sort((a, b) => b.mem - a.mem).slice(0, 40)
+}
+function kill (pids) {
+  const mine = new Set([process.pid, process.ppid])
+  let n = 0
+  for (const pid of (pids || []).map(Number)) { if (!pid || mine.has(pid)) continue; try { process.kill(pid); n++ } catch {} }
+  return { ok: n > 0, n }
+}
+async function store (q) {
+  if (WIN) return nope
+  if (typeof q !== 'string' || q.trim().length < 2) return { apps: [] }
+  const r = await run('flatpak', ['search', '--columns=name,description,application', q.trim()], 20000)
+  if (!r.ok) return { error: 'App-Laden (Flathub) nicht erreichbar.' }
+  return { apps: r.out.split('\n').filter(Boolean).map(l => l.split('\t')).filter(x => x[2]).slice(0, 30).map(([name, desc, id]) => ({ name, desc, id })) }
+}
+const APPID = /^[A-Za-z0-9._-]+$/
+function storeInstall (id) { if (WIN || !APPID.test(id || '')) return false; return terminal(['sh', '-c', 'flatpak install --user flathub "$1"; echo; echo "Fertig. Enter zum Schliessen."; read x', 'x', id]) }
+async function uninstall (desktopFile) {
+  if (WIN || !isAbs(desktopFile) || !desktopFile.endsWith('.desktop')) return false
+  const fp = desktopFile.match(/flatpak\/exports\/share\/applications\/(.+)\.desktop$/)
+  if (fp) return terminal(['sh', '-c', 'flatpak uninstall "$1"; echo; echo "Enter zum Schliessen."; read x', 'x', fp[1]])
+  const pkg = (await run('dpkg', ['-S', desktopFile])).out.split(':')[0].trim()
+  if (!/^[a-z0-9.+-]+$/.test(pkg)) return false
+  return terminal(['sh', '-c', 'echo "$1 entfernen:"; sudo apt remove "$1"; echo; echo "Enter zum Schliessen."; read x', 'x', pkg])
+}
+// App-Symbole unter Linux: Icon= aus der .desktop-Datei im Symbol-Ordner suchen
+function linuxIcon (desktopFile) {
+  let t = ''; try { t = fs.readFileSync(desktopFile, 'utf8') } catch { return null }
+  const name = (t.match(/^Icon=(.*)$/m) || [])[1]; if (!name) return null
+  const cands = path.isAbsolute(name) ? [name] : []
+  if (!cands.length) {
+    const bases = ['/usr/share/icons/hicolor', path.join(HOME, '.local/share/icons/hicolor'), '/var/lib/flatpak/exports/share/icons/hicolor', path.join(HOME, '.local/share/flatpak/exports/share/icons/hicolor')]
+    for (const b of bases) for (const s of ['scalable', '256x256', '128x128', '64x64', '48x48']) for (const e of ['svg', 'png']) cands.push(path.join(b, s, 'apps', name + '.' + e))
+    for (const e of ['svg', 'png', 'xpm']) cands.push(path.join('/usr/share/pixmaps', name + '.' + e))
+  }
+  const f = cands.find(p => fs.existsSync(p)); if (!f || f.endsWith('.xpm')) return null
+  try { return 'data:image/' + (f.endsWith('.svg') ? 'svg+xml' : 'png') + ';base64,' + fs.readFileSync(f).toString('base64') } catch { return null }
+}
+
+module.exports = function register (getCfg) {
+  const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => fn(...a))
+  h('sys:info', info)
+  h('sys:wifi', wifi); h('sys:wifiSet', wifiSet)
+  h('sys:bt', bt); h('sys:btSet', btSet)
+  h('sys:sound', sound); h('sys:soundSet', soundSet)
+  h('sys:display', display); h('sys:displaySet', displaySet)
+  h('sys:clock', clock); h('sys:updates', updates); h('sys:updateNow', updateNow); h('sys:passwd', passwd)
+  h('fs:places', () => places(getCfg().vault)); h('fs:list', list); h('fs:op', fileOp)
+  h('sys:drives', drives); h('sys:storage', () => storage(getCfg().vault)); h('sys:emptyTrash', emptyTrash)
+  h('sys:procs', procs); h('sys:kill', kill)
+  h('sys:store', store); h('sys:storeInstall', storeInstall); h('sys:uninstall', uninstall)
+  // Dieselben Funktionen fuer dirkctl (Claude steuert das System), siehe ctl.js
+  const api = { info, wifi, wifiSet, bt, btSet, sound, soundSet, display, displaySet, procs, kill, store, storeInstall, drives, storage: () => storage(getCfg().vault) }
+  return { linuxIcon, api }
+}

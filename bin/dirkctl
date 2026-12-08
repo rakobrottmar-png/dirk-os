@@ -1,0 +1,4 @@
+#!/bin/sh
+# Startet dirkctl.js mit Node. Unter Linux liegt ein Link hierauf in /usr/local/bin/dirkctl.
+d=$(dirname "$(readlink -f "$0")")
+exec node "$d/dirkctl.js" "$@"

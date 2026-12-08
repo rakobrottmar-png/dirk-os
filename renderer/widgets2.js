@@ -1,4 +1,4 @@
-// D.I.R.K. OS 1.2: KI, Geld, Kunden, Gewohnheiten, Apps, Wetter
+// D.I.R.K. 1.2: KI, Geld, Kunden, Gewohnheiten, Apps, Wetter
 const today = () => new Date().toISOString().slice(0, 10)
 const setC = async p => { cfg = await window.os.setCfg(p); return cfg }
 const uid = () => Math.random().toString(36).slice(2, 9)
@@ -118,10 +118,10 @@ W.apps = { title: 'Apps', icon: 'grid', w: 360, h: 250,
     let fav = (cfg.favApps || []).map(id => all.find(a => a.id === id)).filter(Boolean)
     if (!fav.length) fav = FAV.map(f => all.find(a => a.name.toLowerCase().includes(f))).filter((a, i, s) => a && s.indexOf(a) === i).slice(0, 8)
     const g = el.querySelector('[data-k=g]')
-    g.innerHTML = fav.map(a => `<button class="app" data-id="${escH(a.id)}" title="${escH(a.name)}"><span class="ai2">${escH(a.name[0])}</span><span class="an">${escH(a.name)}</span></button>`).join('') || '<div class="muted">Keine Apps gefunden.</div>'
+    g.innerHTML = fav.map(a => `<button class="app" data-id="${escH(a.id)}" title="${escH(a.name)}">${appLogo(a.name)}<span class="an">${escH(a.name)}</span></button>`).join('') || '<div class="muted">Keine Apps gefunden.</div>'
     g.querySelectorAll('.app').forEach(async b => {
       b.onclick = () => { window.os.openApp(b.dataset.id); toast(b.title + ' startet') }
-      const ic = await window.os.appIcon(b.dataset.id); if (ic) b.querySelector('.ai2').innerHTML = `<img src="${ic}">`
+      if (!isWinApp(b.title, b.dataset.id)) { const ic = await window.os.appIcon(b.dataset.id); if (ic) { const s = b.querySelector('.lg'); s.innerHTML = `<img src="${ic}">`; s.classList.add('orig') } }
     })
     el.querySelector('[data-k=all]').onclick = () => palette('')
   } }

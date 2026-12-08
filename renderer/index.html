@@ -1,29 +1,32 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8">
 <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'">
-<title>D.I.R.K. OS</title><link rel="stylesheet" href="style.css"></head>
+<title>D.I.R.K.</title><link rel="stylesheet" href="style.css"></head>
 <body>
-<div id="boot"><div class="mark" id="bootMark"></div><div class="bootName">D.I.R.K. OS</div><div class="bootBar"><i></i></div></div>
+<div id="boot"><div class="mark" id="bootMark"></div><div class="bootName">D.I.R.K.</div><div class="bootBar"><i></i></div></div>
 
 <header id="top">
-  <div class="brand"><span class="mark sm" id="topMark"></span>D.I.R.K. OS</div>
+  <div class="lft"><button class="brand" id="startBtn" title="Start"></button><span id="topMark" hidden></span><div id="task"></div></div>
   <div class="tb">
     <button class="pill" id="palBtn" title="Suchen"></button>
     <button class="pill" id="wBtn" title="Widgets"></button>
     <button class="pill" id="arrange" title="Ordnen"></button>
   </div>
   <div class="status">
-    <span id="net" class="st"></span><span id="bat" class="st"></span>
+    <button id="qsBtn" class="qsb" title="Schnelleinstellungen"><span id="net" class="st"></span><span id="bat" class="st"></span></button>
     <span id="date" class="muted"></span><b id="clock"></b>
     <button class="ico" id="powerBtn" title="Ein/Aus"></button>
   </div>
 </header>
 <div id="powerMenu" class="menu" hidden>
-  <button data-p="lock">Sperren</button><button data-p="restart">Neu starten</button><button data-p="off">Ausschalten</button><hr><button data-p="leave">D.I.R.K. OS beenden</button>
+  <button data-p="lock">Sperren</button><button data-p="restart">Neu starten</button><button data-p="off">Ausschalten</button><hr><button data-p="leave">D.I.R.K. beenden</button>
 </div>
 <div id="wMenu" class="menu left" hidden></div>
 
 <main id="desk"></main>
+<div id="wins"></div>
+<div id="startMenu" class="menu sm2" hidden><div class="prow2"><input id="smIn" class="field" placeholder="Apps und Einstellungen suchen" autocomplete="off"></div><h5 id="smPinH">Angeheftet</h5><div id="smPin"></div><h5>Alle Apps</h5><div id="smAll"></div><div class="smf"><div id="smUser"></div><div id="smPower"><button data-p="lock" title="Sperren" class="ico"></button><button data-p="restart" title="Neu starten" class="ico"></button><button data-p="off" title="Ausschalten" class="ico"></button></div></div></div>
+<div id="qs" class="menu" hidden></div>
 
 <aside id="chat" class="closed">
   <div class="chead"><div><span class="dot"></span><b>Claude</b></div><div><button class="ico" id="fresh" title="Neues Gespräch"></button><button class="ico" id="closeChat" title="Schließen"></button></div></div>
@@ -42,8 +45,11 @@
 <div id="pal" hidden><div class="pbox"><div class="prow"><span id="palIcon"></span><input id="palIn" placeholder="App, Notiz, Befehl oder Frage … (z. B. +200 IT-Auftrag, timer 10, kunde Café Ruf 400)" autocomplete="off"></div><div id="palList"></div></div></div>
 <div id="toast" hidden></div>
 <script src="icons.js"></script>
+<script src="logos.js"></script>
 <script src="md.js"></script>
 <script src="widgets.js"></script>
 <script src="widgets2.js"></script>
 <script src="app.js"></script>
+<script src="wm.js"></script>
+<script src="sysapps.js"></script>
 </body></html>

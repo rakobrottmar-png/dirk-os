@@ -25,4 +25,9 @@ keyboard-configuration
 console-setup
 sudo
 xterm
-os-prober
+lightdm-gtk-greeter
+light-locker
+bluez
+brightnessctl
+flatpak
+gnome-themes-extra

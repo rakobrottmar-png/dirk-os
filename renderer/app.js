@@ -159,6 +159,7 @@ async function bat () {
 }
 $('#powerBtn').onclick = e => { e.stopPropagation(); $('#wMenu').hidden = true; $('#powerMenu').hidden = !$('#powerMenu').hidden }
 document.addEventListener('click', () => { $('#powerMenu').hidden = true; $('#wMenu').hidden = true })
+$('#powerBtn').addEventListener('click', () => { $('#startMenu').hidden = true; $('#qs').hidden = true })
 $$('#powerMenu button').forEach(b => b.onclick = () => window.os.power(b.dataset.p))
 document.addEventListener('keydown', e => {
   if (e.ctrlKey && e.code === 'Space') { e.preventDefault(); $('#in').focus() }
@@ -193,7 +194,8 @@ async function palRun () {
   if (!appList) appList = await window.os.apps()
   const apps = appList.filter(a => !ql || a.name.toLowerCase().includes(ql)).slice(0, ql ? 6 : 8).map(a => ({ t: 'App', name: a.name, id: a.id, run: () => { window.os.openApp(a.id); toast(a.name + ' startet') } }))
   const notes = ql.length > 1 ? (await window.os.search(q)).slice(0, 5).map(h => ({ t: 'Notiz', name: h.name, sub: h.folder, run: () => window.os.note(h.name) })) : []
-  palItems = [...commands(q), ...apps, ...notes]
+  const sysA = Object.entries(APPS).filter(([, A]) => !ql || A.title.toLowerCase().includes(ql)).map(([k, A]) => ({ t: 'System', name: A.title, run: () => WM.open(k) }))
+  palItems = [...commands(q), ...sysA, ...apps, ...notes]
   if (q) palItems.push({ t: 'Claude', name: 'Claude fragen: ' + q, run: () => send(q) })
   palSel = 0; palDraw()
 }
@@ -215,12 +217,16 @@ addEventListener('online', net); addEventListener('offline', net)
 let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(relayout, 200) })
 
 ;(async () => {
-  ['#bootMark', '#topMark', '#barMark'].forEach(s => $(s).innerHTML = MARK)
+  ['#bootMark', '#barMark'].forEach(s => $(s).innerHTML = MARK)
   $('#wBtn').innerHTML = icon('grid', 15) + 'Widgets'; $('#arrange').innerHTML = icon('layout', 15) + 'Ordnen'
   $('#palBtn').innerHTML = icon('search', 15) + 'Suchen <kbd>Strg K</kbd>'; $('#palIcon').innerHTML = icon('search', 18)
   $('#powerBtn').innerHTML = icon('power', 17); $('#send').innerHTML = icon('up', 17)
   $('#fresh').innerHTML = icon('plus', 17); $('#closeChat').innerHTML = icon('x', 16)
   cfg = await window.os.cfg()
+  // warten, bis wm.js und sysapps.js auch geladen sind
+  if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }))
+  applyTheme()
+  $$('#smPower button').forEach(b => b.innerHTML = icon({ lock: 'lock', restart: 'refresh', off: 'power' }[b.dataset.p], 17))
   chips(); wMenu(); net(); bat()
   setTimeout(() => { $('#boot').classList.add('gone'); drawDesk(true); tick(); setInterval(tick, 1000); $('#in').focus() }, 1300)
   setInterval(() => { const s = $('.w[data-id=schritte]'); if (s) W.schritte.init(s) }, 60000)

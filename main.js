@@ -1,9 +1,11 @@
-// D.I.R.K. OS - Oberflaeche. Laeuft unter Linux als eigene Desktop-Sitzung, unter Windows zum Testen.
+// D.I.R.K. - Oberflaeche. Laeuft unter Linux als eigene Desktop-Sitzung, unter Windows zum Testen.
 const { app, BrowserWindow, ipcMain, shell, globalShortcut } = require('electron')
 const path = require('path'), fs = require('fs'), os = require('os')
 const { spawn } = require('child_process')
 
 const WIN = process.platform === 'win32'
+// Datenordner bleibt "D.I.R.K. OS", damit Widgets, Kunden, Gewohnheiten und das Claude-Gespraech erhalten bleiben
+app.setPath('userData', path.join(app.getPath('appData'), 'D.I.R.K. OS'))
 const CFG_FILE = path.join(app.getPath('userData'), 'config.json')
 const DEFAULT_VAULT = WIN ? 'C:\\Users\\Jakob_2\\Documents\\Business D.I.R.K' : path.join(os.homedir(), 'Business D.I.R.K')
 
@@ -13,6 +15,7 @@ function loadCfg () {
   return { vault: DEFAULT_VAULT, kapital: 0, kapitalZiel: 15000, ...c }
 }
 let cfg = loadCfg()
+const sys = require('./system')(() => cfg)
 const saveCfg = () => { fs.mkdirSync(path.dirname(CFG_FILE), { recursive: true }); fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2)) }
 
 // ---- Vault lesen ----
@@ -73,18 +76,21 @@ function stats () {
   return { notes: files.length, latest, vaultOk: fs.existsSync(cfg.vault) }
 }
 
-// ---- Claude: das Herz von D.I.R.K. OS ----
+// ---- Claude: das Herz von D.I.R.K. ----
 const CLAUDE = WIN ? path.join(os.homedir(), '.local', 'bin', 'claude.exe') : (fs.existsSync('/usr/local/bin/claude') ? '/usr/local/bin/claude' : 'claude')
 // Nur ueber das Claude-Abo, nie ueber API-Guthaben: API-Schluessel aus der Umgebung entfernen
-const aboEnv = () => { const e = { ...process.env }; delete e.ANTHROPIC_API_KEY; delete e.ANTHROPIC_AUTH_TOKEN; return e }
+// bin/ kommt nach vorne in den PATH, damit Claude den Befehl dirkctl findet
+const aboEnv = () => { const e = { ...process.env }; delete e.ANTHROPIC_API_KEY; delete e.ANTHROPIC_AUTH_TOKEN; const k = Object.keys(e).find(x => x.toUpperCase() === 'PATH') || 'PATH'; e[k] = path.join(__dirname, 'bin') + path.delimiter + (e[k] || ''); return e }
 const workDir = () => fs.existsSync(cfg.vault) ? cfg.vault : os.homedir()
-const SYSTEM = 'Du bist der Kern von D.I.R.K. OS, dem eigenen Betriebssystem des Nutzers. Er arbeitet nur mit dir: Programme oeffnen, Dateien, Vault, Mails, Prototyp, Training. ' +
+const SYSTEM = 'Du bist der Kern von D.I.R.K., dem eigenen Betriebssystem des Nutzers. Er arbeitet nur mit dir: Programme oeffnen, Dateien, Vault, Mails, Prototyp, Training. ' +
   'Antworte kurz, locker und auf Deutsch, ohne Emojis. Programme und Links oeffnest du ueber die Shell (' + (WIN ? 'start ""' : 'xdg-open') + '). ' +
-  'Vor allem, was nach aussen geht oder sich nicht rueckgaengig machen laesst (Mails senden, loeschen, kaufen), fragst du erst nach.'
+  'Vor allem, was nach aussen geht oder sich nicht rueckgaengig machen laesst (Mails senden, loeschen, kaufen), fragst du erst nach. ' +
+  'Das System steuerst du mit dem Befehl dirkctl (WLAN, Bluetooth, Ton, Helligkeit, Programme oeffnen, App-Laden, Fenster, Design, Sperren). ' +
+  'Bei Unklarheit zuerst dirkctl hilfe. Passwoerter tippt der Nutzer immer selbst; Ausschalten und Neustart klickt er selbst. Programme beenden nur nach Rueckfrage.'
 let job = null
 function ask (e, text) {
   if (job) return
-  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--append-system-prompt', SYSTEM]
+  const args = ['-p', '--output-format', 'stream-json', '--verbose', '--permission-mode', 'acceptEdits', '--allowedTools', 'Bash(dirkctl *)', '--append-system-prompt', SYSTEM]
   if (cfg.session) args.push('--resume', cfg.session)
   const send = m => { if (!e.sender.isDestroyed()) e.sender.send('claude', m) }
   try { job = spawn(CLAUDE, args, { cwd: workDir(), windowsHide: true, env: aboEnv() }) } catch (err) { return send({ t: 'error', text: String(err) }) }
@@ -115,7 +121,7 @@ function openLogin () {
 function quick (prompt) {
   return new Promise(resolve => {
     const args = ['-p', '--output-format', 'json', '--allowedTools', 'Read', 'Grep', 'Glob', '--append-system-prompt',
-      'Du antwortest fuer ein kleines Widget in D.I.R.K. OS. Deutsch, ohne Emojis, hoechstens 6 kurze Zeilen, Markdown-Liste erlaubt. Nichts aendern, nur lesen.']
+      'Du antwortest fuer ein kleines Widget in D.I.R.K.. Deutsch, ohne Emojis, hoechstens 6 kurze Zeilen, Markdown-Liste erlaubt. Nichts aendern, nur lesen.']
     let out = '', p
     try { p = spawn(CLAUDE, args, { cwd: workDir(), windowsHide: true, env: aboEnv() }) } catch (err) { return resolve({ error: String(err) }) }
     p.stdout.on('data', d => out += d); p.stderr.on('data', () => {})
@@ -159,8 +165,11 @@ function openApp (id) {
   return true
 }
 async function appIcon (id) {
-  if (!WIN) return null
-  try { return (await app.getFileIcon(id, { size: 'large' })).toDataURL() } catch { return null }
+  if (!WIN) return sys.linuxIcon(id)
+  // Verknuepfung: Symbol vom eigentlichen Programm nehmen, nicht das Verknuepfungs-Symbol
+  let target = id
+  if (/\.lnk$/i.test(id)) { try { const l = shell.readShortcutLink(id); target = l.icon && fs.existsSync(l.icon) ? l.icon : (l.target && fs.existsSync(l.target) ? l.target : id) } catch {} }
+  try { return (await app.getFileIcon(target, { size: 'large' })).toDataURL() } catch { return null }
 }
 // Wetter in Leutkirch (Open-Meteo, ohne Konto und ohne Schluessel)
 async function weather () {
@@ -182,6 +191,7 @@ function create () {
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'))
   win.once('ready-to-show', () => win.show())
   // Test: DIRK_SHOT=datei.png macht ein Bildschirmfoto und beendet
+  if (process.env.DIRK_SHOT) win.webContents.on('console-message', (e) => { const x = e.message !== undefined ? e : { message: arguments[2] }; if (/error|fehler|undefined|not a function/i.test(x.message || '')) console.log('[ui]', x.message) })
   if (process.env.DIRK_JS) setTimeout(() => win.webContents.executeJavaScript(process.env.DIRK_JS), 1700)
   if (process.env.DIRK_SHOT) setTimeout(async () => { fs.writeFileSync(process.env.DIRK_SHOT, (await win.webContents.capturePage()).toPNG()); app.quit() }, +process.env.DIRK_WAIT || 3000)
 }
@@ -203,16 +213,19 @@ ipcMain.handle('apps', () => listApps().map(a => ({ name: a.name, id: a.id })))
 ipcMain.handle('app:open', (e, id) => openApp(id))
 ipcMain.handle('app:icon', (e, id) => appIcon(id))
 ipcMain.handle('weather', () => weather())
-ipcMain.handle('power', (e, what) => {
+function power (what) {
   if (what === 'leave') { if (!WIN) try { fs.writeFileSync('/tmp/dirk-os-quit', '1') } catch {} ; return app.quit() }
   const cmds = WIN ? { off: 'shutdown /s /t 0', restart: 'shutdown /r /t 0', lock: 'rundll32.exe user32.dll,LockWorkStation' }
                    : { off: 'systemctl poweroff', restart: 'systemctl reboot', lock: 'loginctl lock-session' }
   if (cmds[what]) spawn(cmds[what], { shell: true, detached: true, stdio: 'ignore' }).unref()
-})
+}
+ipcMain.handle('power', (e, what) => power(what))
 
 app.whenReady().then(() => {
   create()
-  // Strg+Alt+D: D.I.R.K. OS nach vorne holen
+  // dirkctl: Claude (und das Terminal) koennen das System steuern, siehe ctl.js
+  require('./ctl')({ api: sys.api, listApps, openApp, getWin: () => win, getCfg: () => cfg, power })
+  // Strg+Alt+D: D.I.R.K. nach vorne holen
   globalShortcut.register('Control+Alt+D', () => { if (win) { win.show(); win.focus() } })
 })
 app.on('window-all-closed', () => app.quit())

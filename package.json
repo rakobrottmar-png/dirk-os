@@ -1,9 +1,13 @@
 {
   "name": "dirk-os",
-  "version": "1.0.0",
-  "description": "D.I.R.K. OS - eigene Oberflaeche fuer den PC",
+  "version": "1.3.0",
+  "description": "D.I.R.K. - eigenes System fuer den PC",
   "main": "main.js",
-  "productName": "D.I.R.K. OS",
-  "scripts": { "start": "electron ." },
-  "devDependencies": { "electron": "37.10.3" }
+  "productName": "D.I.R.K.",
+  "scripts": {
+    "start": "electron ."
+  },
+  "devDependencies": {
+    "electron": "37.10.3"
+  }
 }

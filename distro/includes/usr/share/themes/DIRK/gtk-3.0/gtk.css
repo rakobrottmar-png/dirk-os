@@ -1,0 +1,12 @@
+/* D.I.R.K.: dunkles Adwaita mit Ton-Akzent, fuer den Anmeldebildschirm */
+@import url("resource:///org/gtk/libgtk/theme/Adwaita/gtk-contained-dark.css");
+@define-color dirk #d97757;
+#login_window, #restart_dialog, #shutdown_dialog { background: rgba(38,37,35,0.92); border: 1px solid #3a3935; border-radius: 22px; padding: 28px; box-shadow: none; }
+#login_window label { color: #f1efe7; }
+#login_window entry { background: #1d1c1a; color: #f1efe7; border: 1px solid #4b4a45; border-radius: 12px; min-height: 40px; padding: 0 12px; }
+#login_window entry:focus { border-color: @dirk; box-shadow: none; }
+#login_window button { border-radius: 12px; min-height: 40px; }
+#login_window button.default, #login_window #login_button { background: @dirk; color: #ffffff; border: 0; font-weight: bold; }
+#login_window button.default:hover, #login_window #login_button:hover { background: #c6613f; }
+#panel_window { background: rgba(29,28,26,0.85); color: #d8d6cc; }
+#panel_window menubar > menuitem:hover { background: rgba(217,119,87,0.25); }

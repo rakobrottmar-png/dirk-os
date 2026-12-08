@@ -1,0 +1,36 @@
+<!doctype html>
+<!-- Erzeugt das Bild fuer den Anmeldebildschirm (login.png) und das Profilbild (avatar.png). Bauen: node_modules/electron/dist/electron distro/art/render.js -->
+<!-- Dunkel mit Ton-Schimmer, echtes D.I.R.K.-Logo in der Systemfarbe (Ton) -->
+<html><head><meta charset="utf-8"><style>
+html,body{margin:0;width:1920px;height:1080px;overflow:hidden}
+body{background:#1d1c1a;font-family:Georgia,"Noto Serif",serif;color:#f1efe7;position:relative}
+.g1{position:absolute;inset:0;background:radial-gradient(900px 620px at 18% 12%,rgba(217,119,87,.30),transparent 62%),radial-gradient(1100px 700px at 92% 100%,rgba(217,119,87,.20),transparent 60%),radial-gradient(700px 500px at 60% 40%,rgba(243,199,168,.06),transparent 70%)}
+.dots{position:absolute;inset:0;background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.06) 1px,transparent 0);background-size:28px 28px}
+.dm{display:block;background:#d97757;-webkit-mask:url(../../renderer/img/mark.png) center/contain no-repeat}
+.big{position:absolute;right:-120px;bottom:-140px;width:860px;height:860px;opacity:.10}
+.brand{position:absolute;left:96px;top:84px;display:flex;align-items:center;gap:18px;color:#d97757;font:700 34px/1 "Segoe UI",Inter,sans-serif;letter-spacing:.02em}
+.brand .dm{width:48px;height:48px}
+.claim{position:absolute;left:96px;bottom:90px;font-size:26px;color:rgba(241,239,231,.55);letter-spacing:-.2px}
+.claim b{color:#f1efe7;font-weight:400}
+body.avatar{width:256px;height:256px;background:#d97757;display:grid;place-items:center}
+body.avatar .dm{width:160px;height:160px;background:#fff}
+</style></head><body>
+<div class="g1"></div><div class="dots"></div>
+<i class="dm big"></i>
+<div class="brand"><i class="dm"></i>D.I.R.K.</div>
+<div class="claim"><b>Willkommen zurück.</b> Dein System, dein Vault, dein Claude.</div>
+<script>
+function mode (m) {
+if (m === 'avatar') { document.body.className = 'avatar'; document.body.innerHTML = '<i class="dm"></i>' }
+if (m === 'preview') {
+  // Nur fuer die Vorschau: ungefaehr so legt der Anmelde-Dienst sein Feld darueber
+  document.body.insertAdjacentHTML('beforeend', `<div style="position:absolute;left:50%;top:52%;transform:translate(-50%,-50%);width:440px;background:rgba(38,37,35,.92);border:1px solid #3a3935;border-radius:22px;padding:38px 36px;text-align:center;font-family:'Segoe UI',Inter,sans-serif;box-shadow:0 40px 120px rgba(0,0,0,.5)">
+    <div style="width:110px;height:110px;border-radius:50%;background:#d97757;margin:0 auto 18px;display:grid;place-items:center"><i class="dm" style="width:68px;height:68px;background:#fff"></i></div>
+    <div style="font:600 24px/1.2 'Segoe UI',Inter,sans-serif;margin-bottom:22px">dirk</div>
+    <div style="background:#1d1c1a;border:1px solid #d97757;border-radius:12px;padding:14px 16px;text-align:left;color:#a3a198;font-size:16px">Passwort</div>
+    <div style="background:#d97757;color:#fff;border-radius:12px;padding:13px;margin-top:12px;font-weight:600;font-size:16px">Anmelden</div></div>
+    <div style="position:absolute;left:0;right:0;bottom:0;height:46px;background:rgba(29,28,26,.85);display:flex;align-items:center;justify-content:space-between;padding:0 24px;font:14px 'Segoe UI',Inter,sans-serif;color:#d8d6cc"><span>dirk</span><span>Dienstag, 08. Dezember  16:58</span><span>Ein/Aus</span></div>`)
+}
+}
+</script>
+</body></html>
