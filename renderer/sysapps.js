@@ -268,7 +268,7 @@ const APPS = {
   // ================= Apps =================
   apps: { title: 'Apps', icon: 'grid', w: 980, h: 660,
     mount (root, arg) {
-      root.innerHTML = `<div class="tabs"><button data-t="inst">${icon('grid', 15)}Installiert</button><button data-t="run">${icon('cpu', 15)}Läuft gerade</button><button data-t="store">${icon('bag', 15)}App-Laden</button></div><section class="pane solo"></section>`
+      root.innerHTML = `<div class="tabs"><button data-t="inst">${icon('grid', 15)}Installiert</button><button data-t="run">${icon('cpu', 15)}Läuft gerade</button><button data-t="store">${icon('bag', 15)}App-Laden</button><button data-t="games">${icon('game', 15)}Spiele</button></div><section class="pane solo"></section>`
       const pane = root.querySelector('.pane'); let cur = arg || 'inst', timer = null, test = false
       sys('sys:info').then(i => test = i.test)
       const go = t => { cur = t; clearInterval(timer); root.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); T[t]() }
@@ -304,6 +304,23 @@ const APPS = {
           }
           pane.innerHTML = '<div class="think" style="height:200px"><span class="orb" style="width:22px;height:22px"></span>Lädt …</div>'
           await draw(); timer = setInterval(draw, 3000)
+        },
+        async games () {
+          // Spiele auf D.I.R.K.: Launcher aus Flathub, ein Klick installiert (Bestaetigung im Fenster)
+          const G = [
+            ['com.valvesoftware.Steam', 'Steam', 'Steam-Spiele. Viele Windows-Spiele laufen über Proton direkt mit.'],
+            ['com.mojang.Minecraft', 'Minecraft', 'Minecraft Java Edition mit dem Launcher von Mojang.'],
+            ['org.prismlauncher.PrismLauncher', 'Prism Launcher', 'Minecraft mit Mods und mehreren Versionen.'],
+            ['io.mrarm.mcpelauncher', 'Minecraft Bedrock', 'Die Bedrock-Version (wie auf Handy und Konsole). Braucht Minecraft gekauft im Google Play Store.'],
+            ['com.heroicgameslauncher.hgl', 'Heroic', 'Epic Games, GOG und Amazon. Holt bei Ubisoft-Spielen Ubisoft Connect dazu.'],
+            ['net.lutris.Lutris', 'Lutris', 'Ubisoft Connect, EA App, Battle.net und viele andere.']]
+          const r = test ? null : await sys('sys:games'), have = new Set((r && r.installed) || [])
+          pane.innerHTML = `<h2 class="ph2">Spiele</h2><p class="muted" style="margin:-6px 0 14px">Ein Klick installiert. Spiele mit strengem Anti-Cheat (zum Beispiel Fortnite oder Valorant) laufen auf Linux leider nicht.</p>` + (test ? testNote : '') +
+            (r && r.nvidia && !r.nvidiaDriver ? `<div class="card2" style="margin-bottom:14px"><b>NVIDIA-Grafikkarte gefunden</b><p class="muted" style="margin:4px 0 10px">Für flüssige Spiele braucht sie ihren Treiber. Danach einmal neu starten.</p><button class="btn" data-gpu="1">Grafiktreiber installieren</button></div>` : '') +
+            `<div class="list"><div class="li">${appLogo('Xbox')}<div><b>Xbox Cloud Gaming</b><small>Microsoft-Spiele aus dem Game Pass im Browser streamen. Braucht Game Pass Ultimate.</small></div><button class="btn sm" data-x="1">Öffnen</button></div>${G.map(([id, n, d]) => `<div class="li">${appLogo(n)}<div><b>${n}</b><small>${d}</small></div>${have.has(id) ? '<span class="muted small">Installiert</span>' : `<button class="btn sm" data-i="${id}" ${test ? 'disabled' : ''}>Installieren</button>`}</div>`).join('')}</div>`
+          pane.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { await sys('sys:storeInstall', b.dataset.i); b.textContent = 'Fenster offen …'; b.disabled = true })
+          pane.querySelector('[data-x]').onclick = () => { sys('sys:xcloud'); toast('Xbox Cloud Gaming öffnet sich') }
+          const gb = pane.querySelector('[data-gpu]'); if (gb) gb.onclick = async () => { if (await dialog({ title: 'Grafiktreiber installieren?', text: 'Es öffnet sich ein Fenster. Dort tippst du dein Passwort selbst ein. Danach den PC neu starten.', ok: 'Weiter' })) { await sys('sys:gpuDriver'); gb.textContent = 'Fenster offen …'; gb.disabled = true } }
         },
         async store () {
           if (test) { pane.innerHTML = '<h2 class="ph2">App-Laden</h2>' + testNote + '<p class="muted">Auf D.I.R.K. findest du hier tausende kostenlose Apps aus Flathub, zum Beispiel Blender, GIMP, VLC, Discord, Spotify, Steam und Visual Studio Code.</p>'; return }

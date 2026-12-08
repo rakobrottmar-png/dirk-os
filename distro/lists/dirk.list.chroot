@@ -31,3 +31,7 @@ bluez
 brightnessctl
 flatpak
 gnome-themes-extra
+pciutils
+gamemode
+mesa-vulkan-drivers
+chromium

@@ -325,6 +325,25 @@ async function store (q) {
 }
 const APPID = /^[A-Za-z0-9._-]+$/
 function storeInstall (id) { if (WIN || !APPID.test(id || '')) return false; return terminal(['sh', '-c', 'flatpak install --user flathub "$1"; echo; echo "Fertig. Enter zum Schliessen."; read x', 'x', id]) }
+// ---------- Spiele ----------
+// Welche Spiele-Apps schon da sind und ob eine NVIDIA-Grafikkarte ihren Treiber hat
+async function games () {
+  if (WIN) return nope
+  const l = await run('flatpak', ['list', '--app', '--columns=application'])
+  const pci = (await run('lspci', [])).out
+  return { installed: l.out.split(/\r?\n/).map(x => x.trim()).filter(Boolean), nvidia: /NVIDIA/i.test(pci), nvidiaDriver: fs.existsSync('/proc/driver/nvidia/version') }
+}
+// Xbox Cloud Gaming: laeuft in Chromium-Browsern, nicht in Firefox
+function xcloud () {
+  const url = 'https://www.xbox.com/play'
+  if (WIN) return shell.openExternal(url)
+  const p = spawn('chromium', [url], { detached: true, stdio: 'ignore' }); p.on('error', () => shell.openExternal(url)); p.unref(); return true
+}
+// NVIDIA-Treiber aus Debian (non-free). Laeuft sichtbar im Terminal, Passwort tippt der Nutzer
+function gpuDriver () {
+  if (WIN) return false
+  return terminal(['sh', '-c', 'echo "NVIDIA-Grafiktreiber installieren (fuer Spiele). Dein Passwort eingeben:"; sudo apt update && sudo apt install -y linux-headers-amd64 nvidia-driver firmware-misc-nonfree && echo && echo "Fertig. Bitte den PC neu starten."; echo "Enter zum Schliessen."; read x'])
+}
 async function uninstall (desktopFile) {
   if (WIN || !isAbs(desktopFile) || !desktopFile.endsWith('.desktop')) return false
   const fp = desktopFile.match(/flatpak\/exports\/share\/applications\/(.+)\.desktop$/)
@@ -359,7 +378,8 @@ module.exports = function register (getCfg) {
   h('sys:drives', drives); h('sys:storage', () => storage(getCfg().vault)); h('sys:emptyTrash', emptyTrash)
   h('sys:procs', procs); h('sys:kill', kill)
   h('sys:store', store); h('sys:storeInstall', storeInstall); h('sys:uninstall', uninstall)
+  h('sys:games', games); h('sys:gpuDriver', gpuDriver); h('sys:xcloud', xcloud)
   // Dieselben Funktionen fuer dirkctl (Claude steuert das System), siehe ctl.js
-  const api = { info, wifi, wifiSet, bt, btSet, sound, soundSet, display, displaySet, procs, kill, store, storeInstall, drives, storage: () => storage(getCfg().vault) }
+  const api = { info, wifi, wifiSet, bt, btSet, sound, soundSet, display, displaySet, procs, kill, store, storeInstall, games, gpuDriver, xcloud, drives, storage: () => storage(getCfg().vault) }
   return { linuxIcon, api }
 }

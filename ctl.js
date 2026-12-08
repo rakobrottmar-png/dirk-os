@@ -31,6 +31,9 @@ const HELP = `dirkctl – D.I.R.K. steuern
   dirkctl zeige dateien|speicher|apps
   dirkctl design hell|dunkel
   dirkctl farbe <Name>|#rrggbb       ton, rot, pink, gelb, gruen, tuerkis, himmel, blau, lila, grau
+  dirkctl spiele                      Spiele-Launcher und Grafiktreiber-Status
+  dirkctl spiele installieren <steam|minecraft|bedrock|prism|heroic|lutris>
+  dirkctl spiele xbox                 Xbox Cloud Gaming im Browser oeffnen
   dirkctl speicher                    belegter und freier Platz
   dirkctl programme                   laufende Programme (groesste zuerst)
   dirkctl sperren                     Bildschirm sperren
@@ -133,6 +136,16 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, po
         ui({ theme: { accent: k } }); return 'Farbe: ' + k + '.'
       }
 
+      case 'spiele': {
+        const ids = { steam: 'com.valvesoftware.Steam', minecraft: 'com.mojang.Minecraft', bedrock: 'io.mrarm.mcpelauncher', prism: 'org.prismlauncher.PrismLauncher', heroic: 'com.heroicgameslauncher.hgl', lutris: 'net.lutris.Lutris' }
+        if (s === 'xbox') { api.xcloud(); return 'Xbox Cloud Gaming ist offen (im Browser Chromium).' }
+        if (s === 'installieren') { const id = ids[arg.toLowerCase()]; if (!id) return 'Moeglich: ' + Object.keys(ids).join(', ')
+          return api.storeInstall(id) ? 'Im Terminal laeuft die Installation von ' + arg + '. Dort bestaetigt der Nutzer selbst.' : ONLY_LINUX }
+        const r = await api.games(); if (r.unsupported) return ONLY_LINUX
+        const have = new Set(r.installed)
+        return Object.entries(ids).map(([k, id]) => (have.has(id) ? '* ' : '  ') + k + (have.has(id) ? ' (installiert)' : '')).join(String.fromCharCode(10)) +
+          (r.nvidia && !r.nvidiaDriver ? String.fromCharCode(10) + 'NVIDIA-Grafikkarte ohne Treiber: in Apps > Spiele auf "Grafiktreiber installieren".' : '')
+      }
       case 'speicher': {
         const d = await api.drives()
         return (d || []).map(x => `${x.name} – ${gb(x.free)} frei von ${gb(x.total)}`).join('\n') || 'Keine Laufwerke gefunden.'

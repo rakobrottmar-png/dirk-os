@@ -17,7 +17,7 @@ const LOGO_RULES = [
   [/firefox|chrome|chromium|edge|opera|brave|browser|vivaldi|safari/, 'globe', 1],
   [/mail|thunderbird|spark|outlook|evolution/, 'mail', 1],
   [/discord|teams|whatsapp|telegram|signal|zoom|skype|slack|chat|element/, 'chat', 3],
-  [/steam|epic|fortnite|minecraft|game|spiel|lutris|heroic|xbox|battle\.net|riot|roblox/, 'game', 6],
+  [/steam|epic|fortnite|minecraft|prism|xbox|mcpelauncher|game|spiel|lutris|heroic|xbox|battle\.net|riot|roblox/, 'game', 6],
   [/blender|3d|cad|freecad|fusion|sketchup/, 'cube', 0],
   [/terminal|powershell|cmd|command prompt|eingabeaufforderung|konsole|xterm|bash|wsl/, 'term', 7],
   [/visual studio|vs ?code|code|idea|pycharm|android studio|xcode|sublime|notepad\+\+|git|arduino|python|node|cross tool|native tools|developer/, 'code', 3],
@@ -48,4 +48,6 @@ function appLogo (name, cls = '') {
 // Nur Programme von Windows/Microsoft bekommen das D.I.R.K.-Symbol, alle anderen behalten ihr echtes Logo
 const WIN_NAMES = /windows|microsoft|powershell|command prompt|eingabeaufforderung|control panel|systemsteuerung|task ?manager|registry|regedit|event viewer|ereignisanzeige|^services$|^dienste$|computer ?manag|computerverwaltung|disk cleanup|datentr|character map|zeichentabelle|administrative|component services|komponentendienste|odbc|iscsi|recoverydrive|wiederherstellungslaufwerk|resource monitor|ressourcenmonitor|performance monitor|leistungs|system ?configuration|systemkonfiguration|system ?information|systeminformationen|task ?scheduler|aufgabenplanung|steps recorder|^run$|^ausführen$|voice ?access|sprachzugriff|narrator|sprachausgabe|magnifier|bildschirmlupe|on-screen|bildschirmtastatur|snipping|^paint$|^notepad$|^editor$|wordpad|^word$|^excel$|^powerpoint$|^outlook|^onenote|^access$|^publisher$|^teams|^edge$|onedrive|defender|quick assist|remotehilfe|remote desktop|remotedesktop|math input|xps|fax|print management|druckverwaltung|memory diagnostic|speicherdiagnose|dfrgui|defrag|debuggable|developer command|developer powershell|cross tools|native tools|reference documentation|^documentation$|^support$|control center|local security|lokale sicherheit|^media player$|^photos$|^fotos$|^camera$|^kamera$|^calculator$|^rechner$|^clock$|^uhr$|sticky notes|kurznotizen|^settings$|^einstellungen$/i
 const WIN_DIRS = /[\\/](Windows Tools|Administrative Tools|Accessories|Zubehör|System Tools|Systemprogramme|Windows PowerShell|Windows-Verwaltungsprogramme|Microsoft Office Tools|Visual Studio[^\\/]*)[\\/]/i
-const isWinApp = (name, id) => WIN_NAMES.test(String(name || '').trim()) || WIN_DIRS.test(String(id || ''))
+// Spiele von Microsoft (Minecraft, Xbox, Solitaire ...) sind keine Windows-Werkzeuge: sie behalten ihr echtes Logo und laufen ganz normal
+const MS_GAMES = /minecraft|xbox|solitaire|forza|halo|age of empires|flight simulator|game ?pass/i
+const isWinApp = (name, id) => !MS_GAMES.test(String(name || '')) && (WIN_NAMES.test(String(name || '').trim()) || WIN_DIRS.test(String(id || '')))
