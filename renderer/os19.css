@@ -1,0 +1,96 @@
+/* D.I.R.K. 1.9: Look wie ein fertiges Betriebssystem.
+   Systemschrift statt Serifen, echtes Hintergrundbild, Milchglas, ruhige Farben. Wird nach style.css geladen. */
+:root{--serif:"Segoe UI Variable Display","Segoe UI",Inter,"Noto Sans",system-ui,sans-serif}
+body{-webkit-font-smoothing:antialiased;letter-spacing:-.005em}
+.huge{font-weight:300;letter-spacing:-2px}.big{font-weight:300;letter-spacing:-.8px}.serif{letter-spacing:-.2px}
+.ph2{font-weight:600;font-size:26px;letter-spacing:-.4px}
+.brand{color:var(--text);font-weight:600;letter-spacing:0}
+
+/* Widget-Titel: normal geschrieben, nicht in gesperrten Grossbuchstaben */
+.wh{text-transform:none;letter-spacing:0;font-size:12.5px;font-weight:600;padding:12px 14px 2px 16px}
+.wh .ic{color:var(--muted)}
+/* Uhr wie beim Handy: Zeit und Datum, ohne Begruessung (ausser eigener Gruss) */
+body:not(.gruss) .w[data-id=uhr] [data-k=g]{display:none}
+.w[data-id=uhr] [data-k=g]{color:var(--text);font-weight:500}
+
+/* Standard-Hintergrund: echtes Bild statt Punkten, Leuchtflecken und Wasserzeichen */
+body[data-bg=system]{background:#0b0d14 url(img/wall-dark.jpg) center/cover fixed}
+body:not(.dark)[data-bg=system]{background:#eef1f7 url(img/wall-light.jpg) center/cover fixed}
+body[data-bg=system]::after{display:none}
+
+/* Milchglas auf Bild-Hintergruenden */
+body:is([data-bg=system],[data-bg=bild]) .w{background:rgba(30,30,34,.52);backdrop-filter:blur(30px) saturate(1.6);border-color:rgba(255,255,255,.08);box-shadow:0 10px 30px rgba(0,0,0,.22)}
+body:not(.dark):is([data-bg=system],[data-bg=bild]) .w{background:rgba(255,255,255,.58);border-color:rgba(255,255,255,.65);box-shadow:0 8px 24px rgba(30,40,60,.10)}
+body:is([data-bg=system],[data-bg=bild]) #top{background:rgba(18,18,22,.45);backdrop-filter:blur(30px) saturate(1.6);border-bottom-color:rgba(255,255,255,.06)}
+body:not(.dark):is([data-bg=system],[data-bg=bild]) #top{background:rgba(255,255,255,.55);border-bottom-color:rgba(0,0,0,.06)}
+
+/* Claude-Feld: wie eine System-Suche, ohne farbigen Rand */
+#bar{border-color:rgba(255,255,255,.10)!important;box-shadow:0 10px 30px rgba(0,0,0,.25)!important}
+body:is([data-bg=system],[data-bg=bild]) #bar{background:rgba(30,30,34,.6);backdrop-filter:blur(30px) saturate(1.6)}
+body:not(.dark) #bar{border-color:rgba(0,0,0,.08)!important;box-shadow:0 8px 24px rgba(30,40,60,.12)!important}
+body:not(.dark):is([data-bg=system],[data-bg=bild]) #bar{background:rgba(255,255,255,.7)}
+#bar:focus-within{border-color:rgba(255,255,255,.22)!important}
+body:not(.dark) #bar:focus-within{border-color:rgba(0,0,0,.16)!important}
+
+/* neutrale, kuehle Grautoene statt warmer Brauntoene */
+body.dark{--bg:#111214;--bg2:#1a1b1e;--card:#1d1e21;--card2:#27282c;--line:#2f3135;--line2:#3b3d42;--text:#eceef1;--muted:#9a9ea6;--topbg:rgba(20,21,24,.85);--dotc:#2a2c30}
+body:not(.dark){--bg:#f3f4f6;--bg2:#e9ebee;--card:#ffffff;--card2:#f1f2f4;--line:#e3e5e8;--line2:#d4d7dc;--text:#16181b;--muted:#6b7078}
+/* Kaestchen in Glas-Widgets ebenfalls glaesern */
+body:is([data-bg=system],[data-bg=bild]) .w{--card2:rgba(255,255,255,.07);--line:rgba(255,255,255,.08)}
+body:not(.dark):is([data-bg=system],[data-bg=bild]) .w{--card2:rgba(0,0,0,.045);--line:rgba(0,0,0,.07)}
+.prev.pb-system{background:url(img/wall-dark.jpg) center/cover!important}
+.pick .prev:not([class*=pb-]){background-image:none!important}
+
+/* ---- 1.9: Uebergaenge wie bei einem echten System ---- */
+:root{--ease:cubic-bezier(.2,.8,.2,1)}
+/* Menues, Startmenue, Schnelleinstellungen, Rechtsklick: weich aufklappen */
+.menu,#startMenu,#qs,#ctx{transition:opacity .18s ease,transform .24s var(--ease)}
+@starting-style{.menu,#startMenu,#qs,#ctx{opacity:0;transform:translateY(-8px) scale(.98)}}
+#startMenu{transform-origin:top left}#ctx{transform-origin:top left}
+/* Suche und Dialoge */
+#pal>*{transition:opacity .2s ease,transform .26s var(--ease)}
+@starting-style{#pal>*{opacity:0;transform:translateY(-10px) scale(.97)}}
+.dbox{animation:dlgIn .26s var(--ease) both}
+@keyframes dlgIn{from{opacity:0;transform:translateY(10px) scale(.96)}}
+/* Meldungen kommen von rechts */
+.note3{animation:noteIn .38s var(--ease) both}
+@keyframes noteIn{from{opacity:0;transform:translateX(40px)}}
+#toast{transition:opacity .2s ease,transform .26s var(--ease)}
+@starting-style{#toast{opacity:0;transform:translate(-50%,-8px)}}
+/* Fenster: etwas weicher auf und zu */
+.win{animation-duration:.26s!important;animation-timing-function:var(--ease)!important;transition:opacity .18s ease,transform .2s var(--ease),box-shadow .2s}
+/* Hell/Dunkel und Farbe wechseln fliessend */
+body,#top,#bar,.w,.win,.menu,.li,.card2,.field,.btn,.pill,.tl{transition-property:background-color,color,border-color,box-shadow,opacity,transform;transition-duration:.3s;transition-timing-function:ease}
+/* Leiste und Startmenue: Symbole heben sich beim Drueberfahren */
+.dk .tl,.dk .lg,#startMenu .sa .tl,#startMenu .sa .lg{transition:transform .2s var(--ease)}
+.dk:hover .tl,.dk:hover .lg{transform:translateY(-2px) scale(1.08)}
+#startMenu .sa:hover .tl,#startMenu .sa:hover .lg{transform:translateY(-2px) scale(1.05)}
+.dk:active .tl,#startMenu .sa:active .tl{transform:scale(.92)}
+/* Widgets heben sich leicht beim Drueberfahren */
+.w:not(.drag):hover{transform:translateY(-2px);box-shadow:0 16px 40px rgba(0,0,0,.28)}
+body.wedit .w:hover{transform:none}
+/* Knoepfe reagieren beim Druecken */
+.btn:active,.pill:active,.ico:active{transform:scale(.96)}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation-duration:.01ms!important;transition-duration:.01ms!important}}
+/* 1.9: jede App in der gleichen schwarzen Kachel, echte Logos darin zentriert */
+.lg.orig{background:linear-gradient(180deg,#2a2a2e 0%,#0e0e10 62%)!important;box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 6px rgba(0,0,0,.35)!important;border-radius:23%}
+.lg.orig img{width:60%!important;height:60%!important;object-fit:contain}
+.ac .an2,.app .an{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+/* Akku */
+#bat{display:inline-flex;align-items:center;gap:5px}.batsvg{color:var(--text)}.batsvg.low{color:#e5484d}
+/* Apps klein auf dem Schreibtisch */
+.w.wapp{background:none!important;border:0!important;box-shadow:none!important;backdrop-filter:none!important}.w.wapp .wh{display:none}.w.wapp .wb{padding:0;display:grid;place-items:center}
+.dapp{display:flex;flex-direction:column;align-items:center;gap:6px;padding:6px 10px;border-radius:14px}.dapp:hover{background:rgba(255,255,255,.06)}.dapp .lg,.dapp .tl{width:52px!important;height:52px!important}.dapp .dan{font-size:12.5px;max-width:170px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-shadow:0 1px 3px rgba(0,0,0,.5)}
+/* kleine Meldung oben: immer gut lesbar */
+#toast{background:rgba(28,28,32,.92)!important;color:#f2f3f5!important;backdrop-filter:blur(20px);border:1px solid rgba(255,255,255,.08);box-shadow:0 8px 24px rgba(0,0,0,.3);font-weight:500}
+body:not(.dark) #toast{background:rgba(255,255,255,.95)!important;color:#16181b!important;border-color:rgba(0,0,0,.08)}
+/* Scrollleisten: schmal, ohne Rahmen, nur sichtbar beim Drueberfahren (wie macOS) */
+::-webkit-scrollbar{width:8px!important;height:8px!important;background:transparent}::-webkit-scrollbar-track{background:transparent}
+::-webkit-scrollbar-thumb{background:transparent!important;border:2px solid transparent!important;background-clip:padding-box!important;border-radius:8px}
+*:hover::-webkit-scrollbar-thumb{background-color:rgba(255,255,255,.22)!important}*::-webkit-scrollbar-thumb:hover{background-color:rgba(255,255,255,.38)!important}
+body:not(.dark) *:hover::-webkit-scrollbar-thumb{background-color:rgba(0,0,0,.22)!important}body:not(.dark) *::-webkit-scrollbar-thumb:hover{background-color:rgba(0,0,0,.38)!important}
+::-webkit-scrollbar-corner{background:transparent}
+/* Akku wie beim Handy: Zahl im Symbol */
+.batsvg .batfill{fill:currentColor;opacity:.9}.batsvg .battxt{font:700 9.5px/1 "Segoe UI",Inter,system-ui,sans-serif;fill:var(--bg);letter-spacing:-.3px}
+.batsvg.chg .batfill{fill:#30d158;opacity:1}.batsvg.low .batfill{fill:#ff453a;opacity:1}.batsvg.low,.batsvg.chg{color:var(--text)}
+#net{display:inline-flex;align-items:center;gap:5px;cursor:pointer}#net .off{font-size:12px;color:var(--muted)}

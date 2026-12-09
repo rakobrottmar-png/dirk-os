@@ -1,5 +1,5 @@
 // D.I.R.K. 1.3: System-Programme (Einstellungen, Dateien, Speicher, Apps)
-const testNote = '<div class="note2">Das ist die Testversion. Im fertigen D.I.R.K. kannst du das hier auch ändern.</div>'
+const testNote = '<div class="note2">Testversion: nur ansehen.</div>'
 const dur = s => { const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60); return (d ? d + ' T. ' : '') + (h ? h + ' Std. ' : '') + m + ' Min.' }
 const bars = (used, total) => `<div class="bar big2"><i style="width:${Math.min(100, used / total * 100)}%;${used / total > .9 ? 'background:#c4483e' : ''}"></i></div>`
 const fileIcon = it => it.dir ? 'folder' : /^(png|jpe?g|gif|webp|svg|bmp|heic)$/.test(it.ext) ? 'image' : /^(mp3|wav|flac|ogg|m4a)$/.test(it.ext) ? 'music' : /^(mp4|mkv|mov|avi|webm)$/.test(it.ext) ? 'video' : /^(zip|rar|7z|tar|gz|iso)$/.test(it.ext) ? 'archive' : /^(js|ts|py|html|css|json|sh|c|cpp|java)$/.test(it.ext) ? 'code' : /^(md|txt|pdf|docx?|odt|xlsx?|pptx?)$/.test(it.ext) ? 'note' : 'file'
@@ -9,18 +9,19 @@ const APPS = {
   // ================= Einstellungen =================
   settings: { title: 'Einstellungen', icon: 'gear', w: 980, h: 660,
     mount (root, arg) {
-      const S = [['info', 'System', 'cpu'], ['wifi', 'WLAN', 'wifi'], ['bt', 'Bluetooth', 'bt'], ['sound', 'Ton', 'vol'], ['display', 'Bildschirm', 'monitor'],
+      const S = [['info', 'System', 'cpu'], ['wifi', 'WLAN', 'wifi'], ['bt', 'Bluetooth', 'bt'], ['sound', 'Ton', 'vol'], ['display', 'Bildschirm', 'monitor'], ['gpu', 'Grafik', 'monitor'],
         ['design', 'Design', 'brush'], ['custom', 'Anpassen', 'sliders'], ['clock', 'Datum und Uhrzeit', 'clockS'], ['account', 'Konto', 'user'], ['backup', 'Sicherung', 'shield2'], ['privacy', 'Datenschutz', 'lock'], ['update', 'Updates', 'refresh'], ['about', 'Über D.I.R.K.', 'info']]
       root.innerHTML = `<div class="split"><nav class="side"><input class="field sfind" placeholder="Einstellung suchen"><div class="nav"></div></nav><section class="pane"></section></div>`
       const nav = root.querySelector('.nav'), pane = root.querySelector('.pane')
       let cur = arg || 'info', timer = null
-      const drawNav = f => { nav.innerHTML = S.filter(s => !f || s[1].toLowerCase().includes(f)).map(([k, n, ic]) => `<button class="nv ${k === cur ? 'on' : ''}" data-k="${k}">${icon(ic, 17)}${n}</button>`).join(''); nav.querySelectorAll('.nv').forEach(b => b.onclick = () => go(b.dataset.k)) }
+      const drawNav = f => { nav.innerHTML = S.filter(s => !f || s[1].toLowerCase().includes(f)).map(([k, n, ic]) => `<button class="nv ${k === cur ? 'on' : ''}" data-k="${k}">${appTile(k, 24)}${n}</button>`).join(''); nav.querySelectorAll('.nv').forEach(b => b.onclick = () => go(b.dataset.k)) }
       root.querySelector('.sfind').oninput = e => drawNav(e.target.value.toLowerCase())
-      const H = (t, sub) => `<h2 class="ph2">${t}</h2>${sub ? `<p class="muted" style="margin:-6px 0 18px">${sub}</p>` : ''}`
+      const H = (t, sub) => `<h2 class="ph2">${t}</h2>${'' ? `<p class="muted" style="margin:-6px 0 18px">${sub}</p>` : ''}`
       const busy = '<div class="think" style="height:200px"><span class="orb" style="width:22px;height:22px"></span>Lädt …</div>'
       async function go (k) {
         cur = k; clearInterval(timer); drawNav(''); pane.innerHTML = busy; pane.scrollTop = 0
         const f = P[k] || (typeof EXTRA_PANES === 'function' && EXTRA_PANES({ pane, H, go })[k]); if (f) await f()
+        pane.animate([{ opacity: 0, transform: 'translateX(10px)' }, { opacity: 1, transform: 'none' }], { duration: 240, easing: 'cubic-bezier(.2,.8,.2,1)' })
       }
       const P = {
         async info () {
@@ -108,8 +109,8 @@ const APPS = {
           const t = cfg.theme || {}
           pane.innerHTML = H('Design', 'So sieht D.I.R.K. aus.') +
             `<h4 class="h4">Modus</h4><div class="pick">${[['hell', 'Hell', ''], ['dunkel', 'Dunkel', 'pd']].map(([v, n, c]) => `<button class="pk ${(t.dark ? 'dunkel' : 'hell') === v ? 'on' : ''}" data-mode="${v}"><span class="prev ${c}"></span>${n}</button>`).join('')}</div>
-            <h4 class="h4">Akzentfarbe</h4><div class="row" style="gap:10px">${Object.entries(ACCENTS).map(([k, c]) => `<button class="sw2 ${(t.accent || 'ton') === k ? 'on' : ''}" data-ac="${k}" style="background:${c[0]}" title="${ACCENT_NAMES[k]}"></button>`).join('')}<label class="sw2 cust ${isHex(t.accent) ? 'on' : ''}" title="Eigene Farbe" style="${isHex(t.accent) ? 'background:' + t.accent : ''}"><input type="color" value="${isHex(t.accent) ? t.accent : '#d97757'}"></label><span class="muted small">${isHex(t.accent) ? 'Eigene Farbe ' + t.accent : ACCENT_NAMES[t.accent || 'ton'] || ''}</span></div>
-            <h4 class="h4">Hintergrund</h4><div class="pick">${[['dots', 'Punkte'], ['plain', 'Schlicht'], ['glow', 'Verlauf'], ['login', 'Wie Anmeldung']].map(([k, n]) => `<button class="pk ${(t.bg || 'login') === k ? 'on' : ''}" data-bg="${k}"><span class="prev pb-${k}"></span>${n}</button>`).join('')}</div>`
+            <h4 class="h4">Akzentfarbe</h4><div class="row" style="gap:10px">${Object.entries(ACCENTS).map(([k, c]) => `<button class="sw2 ${(t.accent || 'system') === k ? 'on' : ''}" data-ac="${k}" style="background:${c[0]}" title="${ACCENT_NAMES[k]}"></button>`).join('')}<label class="sw2 cust ${isHex(t.accent) ? 'on' : ''}" title="Eigene Farbe" style="${isHex(t.accent) ? 'background:' + t.accent : ''}"><input type="color" value="${isHex(t.accent) ? t.accent : '#d97757'}"></label><span class="muted small">${isHex(t.accent) ? 'Eigene Farbe ' + t.accent : ACCENT_NAMES[t.accent || 'ton'] || ''}</span></div>
+            <h4 class="h4">Hintergrund</h4><div class="pick">${[['system', 'Standard'], ['plain', 'Schlicht'], ['glow', 'Verlauf'], ['login', 'Wie Anmeldung']].map(([k, n]) => `<button class="pk ${(t.bg || 'system') === k ? 'on' : ''}" data-bg="${k}"><span class="prev pb-${k}"></span>${n}</button>`).join('')}</div>`
           pane.querySelectorAll('[data-mode]').forEach(b => b.onclick = async () => { const m = b.dataset.mode; await setTheme({ dark: m === 'dunkel' }); go('design') })
           pane.querySelectorAll('[data-ac]').forEach(b => b.onclick = async () => { await setTheme({ accent: b.dataset.ac }); go('design') })
           pane.querySelector('.cust input').onchange = async e => { await setTheme({ accent: e.target.value }); go('design') }
@@ -135,10 +136,11 @@ const APPS = {
         async update () {
           pane.innerHTML = H('Updates', 'Hält D.I.R.K. und deine Apps aktuell und sicher.') + busy
           const u = await sys('sys:updates')
-          if (u.unsupported) { pane.innerHTML = H('Updates') + testNote; return }
+          if (u.unsupported) { pane.innerHTML = H('Updates') + '<div id="dupd"></div>' + testNote; drawDirkUpd(pane.querySelector('#dupd')); return }
           const n = (u.apt || 0) + (u.flatpak || 0)
           pane.innerHTML = H('Updates', 'Hält D.I.R.K. und deine Apps aktuell und sicher.') + `<div class="card2 row" style="gap:14px">${icon(n ? 'download' : 'check', 28)}<div><b style="font-size:17px">${n ? n + ' Updates bereit' : 'Alles aktuell'}</b><div class="muted small">${u.apt} System · ${u.flatpak} Apps</div></div><span class="sp" style="flex:1"></span>${n ? '<button class="btn" data-u="1">Jetzt aktualisieren</button>' : ''}</div>
             <p class="muted small">Es öffnet sich ein Fenster. Dort gibst du dein Passwort selbst ein und bestätigst.</p>`
+          pane.insertAdjacentHTML('beforeend', '<div id="dupd" style="margin-top:18px"></div>'); drawDirkUpd(pane.querySelector('#dupd'))
           const b = pane.querySelector('[data-u]'); if (b) b.onclick = () => sys('sys:updateNow')
         },
         async backup () {

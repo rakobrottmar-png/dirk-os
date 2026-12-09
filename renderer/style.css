@@ -336,9 +336,9 @@ body.dark .win{box-shadow:0 24px 70px rgba(0,0,0,.55)}
 .pr .btn{opacity:0}.pr:hover .btn{opacity:1}
 
 /* App-Symbole im D.I.R.K.-Stil */
-.lg{width:40px;height:40px;border-radius:11px;flex:none;display:grid;place-items:center;color:var(--c);position:relative;overflow:hidden;
-  background:linear-gradient(160deg,color-mix(in srgb,var(--c) 20%,var(--card)) 0%,color-mix(in srgb,var(--c) 9%,var(--card)) 100%);
-  box-shadow:inset 0 0 0 1px color-mix(in srgb,var(--c) 22%,transparent)}
+.lg{width:40px;height:40px;border-radius:23%;flex:none;display:grid;place-items:center;color:color-mix(in srgb,var(--c) 70%,#fff);position:relative;overflow:hidden;
+  background:linear-gradient(180deg,#2a2a2e 0%,#0e0e10 62%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),0 2px 6px rgba(0,0,0,.35);text-shadow:0 0 6px color-mix(in srgb,var(--c) 50%,transparent)}
+.lg.orig{background:none;box-shadow:none}
 .lg svg{width:21px;height:21px}.lg b{font:400 20px/1 var(--serif)}.lg img{width:30px;height:30px}
 .lg.big{width:52px;height:52px;border-radius:14px}.lg.big svg{width:26px;height:26px}.lg.big b{font-size:25px}.lg.big img{width:40px;height:40px}
 .lg.sm{width:26px;height:26px;border-radius:8px}.lg.sm svg{width:15px;height:15px}.lg.sm b{font-size:14px}.lg.sm img{width:20px;height:20px}
@@ -417,3 +417,18 @@ body.glas :is(.w,.win,#top){background:color-mix(in srgb,var(--card) 70%,transpa
 body.noanim *,body.noanim *::before,body.noanim *::after{animation:none!important;transition:none!important}
 body.nodate #date{display:none}body.noclaude #bar{display:none}
 input[type=range]{accent-color:var(--accent)}
+/* 1.8: bunte App-Kacheln */
+.tl{--tc:#0e0e10;display:inline-grid;place-items:center;flex:none;border-radius:23%;background:linear-gradient(180deg,#2a2a2e 0%,#0e0e10 62%);box-shadow:inset 0 1px 0 rgba(255,255,255,.12),inset 0 0 0 1px rgba(255,255,255,.05),0 2px 6px rgba(0,0,0,.35)}
+.tl svg{filter:drop-shadow(0 0 3px color-mix(in srgb,var(--gc2) 45%,transparent))}
+.tl svg{width:62%;height:62%}.si.tli{background:none;width:auto;height:auto}.nv .tl svg{width:64%;height:64%;color:inherit}.nv.on .tl{color:var(--accent)}
+.wt .wi .tl,.tk .tl{border-radius:5px}
+/* 1.8: Leiste oben zum Anheften */
+#dock{display:flex;align-items:center;gap:2px;margin:0 6px 0 4px;padding:0 6px;border-left:1px solid var(--line);border-right:1px solid var(--line)}#dock:empty{display:none}
+.dk{width:34px;height:34px;display:grid;place-items:center;border-radius:9px;transition:background .15s,transform .15s}.dk:hover{background:var(--card2)}.dk:active{transform:scale(.92)}
+.dk.drag{opacity:.6}.dk .lg.sm{width:22px;height:22px;border-radius:6px}.dk .lg.sm b{font-size:12px}.dk .lg img{width:22px;height:22px}.dk .lg svg{width:13px;height:13px}
+#ctx{position:fixed;z-index:10000;right:auto;bottom:auto;width:max-content;min-width:180px;max-width:280px}
+/* 1.8: schlichter */
+#top .tb .pill{padding:0;width:34px;height:34px;justify-content:center;display:inline-flex;align-items:center}body.wedit #top #arrange{width:auto;padding:0 12px;gap:6px}
+.task .tt{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.slot{border:2px dashed var(--accent);border-radius:18px;background:var(--accentbg);pointer-events:none}
+.dk.away{opacity:.35;transform:scale(.8)}

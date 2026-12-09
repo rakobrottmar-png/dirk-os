@@ -63,7 +63,7 @@ async function wifiSet (o) {
   if (o.disconnect) { const d = (await run('nmcli', ['-t', '-f', 'DEVICE,TYPE', 'dev'])).out.split('\n').map(splitT).find(x => x[1] === 'wifi'); return d ? run('nmcli', ['dev', 'disconnect', d[0]]) : { ok: false } }
   if (typeof o.ssid !== 'string' || !o.ssid) return { ok: false }
   // Passwort kommt aus dem Eingabefeld des Nutzers und geht direkt an NetworkManager
-  const args = ['dev', 'wifi', 'connect', o.ssid]; if (o.pw) args.push('password', String(o.pw))
+  const args = ['dev', 'wifi', 'connect', o.ssid]; if (o.pw) args.push('password', String(o.pw)); if (o.hidden) args.push('hidden', 'yes')
   const r = await run('nmcli', args, 30000)
   return { ok: r.ok, err: r.ok ? '' : (/Secrets were required|password/i.test(r.err) ? 'Falsches Passwort.' : r.err) }
 }
@@ -395,13 +395,56 @@ async function screenshot (o = {}) {
 }
 
 // ---------- Akku ----------
-function battery () {
-  if (WIN) return nope
+async function battery () {
+  if (WIN) {
+    const r = await run('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_Battery | Select-Object -First 1 EstimatedChargeRemaining,BatteryStatus,EstimatedRunTime | ConvertTo-Json'], 8000)
+    let b; try { b = JSON.parse(r.out) } catch { return { none: true } }
+    if (!b) return { none: true }
+    const st = +b.BatteryStatus, charging = [2, 6, 7, 8, 9].includes(st)
+    return { level: +b.EstimatedChargeRemaining || 0, status: st === 3 ? 'Full' : charging ? 'Charging' : 'Discharging', minutes: !charging && b.EstimatedRunTime < 10000 ? +b.EstimatedRunTime : null }
+  }
   try {
     const b = fs.readdirSync('/sys/class/power_supply').find(x => /^BAT/.test(x)); if (!b) return { none: true }
     const rd = f => { try { return fs.readFileSync(path.join('/sys/class/power_supply', b, f), 'utf8').trim() } catch { return '' } }
-    return { level: +rd('capacity') || 0, status: rd('status') }
+    const status = rd('status'), now = +rd('energy_now') || +rd('charge_now'), full = +rd('energy_full') || +rd('charge_full'), pw = +rd('power_now') || +rd('current_now')
+    const minutes = pw > 0 ? Math.round((status === 'Charging' ? (full - now) : now) / pw * 60) : null
+    return { level: +rd('capacity') || 0, status, minutes }
   } catch { return { none: true } }
+}
+// Grafikkarten: was steckt drin und welcher Treiber laeuft
+async function gpuInfo () {
+  if (WIN) {
+    const r = await run('powershell', ['-NoProfile', '-Command', 'Get-CimInstance Win32_VideoController | Select-Object Name,DriverVersion | ConvertTo-Json'], 8000)
+    let l; try { l = JSON.parse(r.out) } catch { l = [] }
+    return { test: true, gpus: [].concat(l || []).map(g => ({ name: g.Name, driver: 'Windows ' + (g.DriverVersion || '') })) }
+  }
+  const r = await run('lspci', ['-k'])
+  const gpus = []; let cur = null
+  for (const line of r.out.split('\n')) {
+    if (/VGA compatible|3D controller|Display controller/.test(line)) { cur = { name: line.replace(/^.*?: /, ''), driver: '' }; gpus.push(cur) }
+    else if (cur && /Kernel driver in use:/.test(line)) cur.driver = line.split(':')[1].trim()
+    else if (/^\S/.test(line)) cur = null
+  }
+  const nvidia = gpus.some(g => /nvidia/i.test(g.name)), nvOk = fs.existsSync('/proc/driver/nvidia')
+  return { gpus, nvidia, nvOk, prime: fs.existsSync('/usr/local/bin/prime-run') }
+}
+// Verbindung fuer das Symbol oben: WLAN mit Signal und Name, Kabel oder nichts
+async function netNow () {
+  if (WIN) {
+    const o = (await run('netsh', ['wlan', 'show', 'interfaces'])).out
+    const ssid = (o.match(/^\s*SSID\s*:\s*(.+)$/m) || [])[1], sig = (o.match(/^\s*Signal\s*:\s*(\d+)/m) || [])[1], conn = /^\s*(State|Status)\s*:\s*(connected|verbunden)/mi.test(o)
+    return conn && ssid ? { type: 'wifi', ssid: ssid.trim(), signal: +sig || 0 } : { type: 'none' }
+  }
+  const d = (await run('nmcli', ['-t', '-f', 'TYPE,STATE', 'dev'])).out.split('\n').map(splitT)
+  const w = (await run('nmcli', ['-t', '-f', 'ACTIVE,SSID,SIGNAL', 'dev', 'wifi'])).out.split('\n').map(splitT).find(x => x[0] === 'yes')
+  if (w) return { type: 'wifi', ssid: w[1], signal: +w[2] || 0 }
+  if (d.some(x => x[0] === 'ethernet' && x[1] === 'connected')) return { type: 'lan' }
+  return { type: 'none', wifiOff: d.some(x => x[0] === 'wifi' && /unavailable|disabled/.test(x[1])) }
+}
+// WLAN reparieren: Funk entsperren, WLAN an, NetworkManager neu starten (Passwort im Terminal)
+function wifiFix () {
+  if (WIN) return nope
+  return { ok: terminal(['sh', '-c', 'echo "WLAN wird repariert. Dein Passwort eingeben:"; sudo rfkill unblock wifi; sudo systemctl restart NetworkManager; sleep 3; nmcli radio wifi on; nmcli dev wifi rescan; echo; nmcli -f DEVICE,STATE dev; echo; echo "Fertig. Enter zum Schliessen."; read x']) }
 }
 
 // ---------- Sicherung: Vault auf ein Laufwerk kopieren (z. B. USB-Stick) ----------
@@ -487,6 +530,7 @@ function secSet (o) {
 module.exports = function register (getCfg) {
   const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => fn(...a))
   h('sys:info', info)
+  h('sys:gpuInfo', gpuInfo); h('sys:wifiFix', wifiFix); h('sys:netNow', netNow)
   h('sys:security', () => security(getCfg().lockMin ?? 10)); h('sys:secSet', secSet)
   h('sys:wifi', wifi); h('sys:wifiSet', wifiSet)
   h('sys:bt', bt); h('sys:btSet', btSet)

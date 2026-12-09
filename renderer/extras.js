@@ -23,7 +23,7 @@ W.musik = { title: 'Musik', icon: 'music', w: 360, h: 190,
   async load (el) {
     const m = await sys('sys:music').catch(() => ({ none: true }))
     const set = (s, v) => { const x = el.querySelector(s); if (x) x.textContent = v }
-    if (m.unsupported) { set('.mt', 'Musik'); set('.ma', 'Im echten D.I.R.K. siehst du hier, was in Spotify, Firefox oder VLC läuft.'); el.querySelector('.mart').innerHTML = icon('music', 26); return }
+    if (m.unsupported) { set('.mt', 'Musik'); set('.ma', 'Gerade läuft nichts.'); el.querySelector('.mart').innerHTML = icon('music', 26); return }
     if (m.none) { set('.mt', 'Gerade läuft nichts'); set('.ma', m.missing ? 'Medien-Steuerung fehlt.' : 'Starte Spotify oder ein Video.'); el.querySelector('.mart').innerHTML = icon('music', 26); el.querySelector('.mbar2 i').style.width = '0'; set('.mp', ''); set('.ml', ''); return }
     set('.mt', m.title || 'Unbekannter Titel'); set('.ma', (m.artist || '') + (m.player ? ' · ' + m.player : ''))
     const art = el.querySelector('.mart'); if (m.art) { if (art.dataset.src !== m.art) { art.innerHTML = `<img src="${m.art}" alt="">`; art.dataset.src = m.art } } else { art.innerHTML = icon('music', 26); art.dataset.src = '' }
@@ -33,7 +33,7 @@ W.musik = { title: 'Musik', icon: 'music', w: 360, h: 190,
   }
 }
 if (!ORDER.includes('musik')) ORDER.splice(2, 0, 'musik')
-if (!DEF.includes('musik')) DEF.splice(DEF.indexOf('geld') + 1, 0, 'musik')
+if (!DEF.includes('musik')) DEF.push('musik')
 
 // ---------- Lautstaerke-/Helligkeits-Anzeige (bei den Tasten auf der Tastatur) ----------
 function osd (o) {

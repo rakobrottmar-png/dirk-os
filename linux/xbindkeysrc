@@ -31,6 +31,13 @@
 # Sperren
 "dirkctl sperren"
   Mod4 + l
+# Wie bei Windows: Super+E Dateien, Super+I Einstellungen, Super+Leertaste Suche
+"dirkctl zeige dateien"
+  Mod4 + e
+"dirkctl zeige einstellungen"
+  Mod4 + i
+"dirkctl suche"
+  Mod4 + space
 # Windows-Taste: D.I.R.K. nach vorne und Startmenue
 "dirkctl start"
   Super_L

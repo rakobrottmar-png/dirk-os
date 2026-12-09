@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="de"><head><meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data:; style-src 'self' 'unsafe-inline'; frame-src dirkw:">
-<title>D.I.R.K.</title><link rel="stylesheet" href="style.css"></head>
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src 'self' data: dirkbg:; style-src 'self' 'unsafe-inline'; frame-src dirkw:">
+<title>D.I.R.K.</title><link rel="stylesheet" href="style.css"><link rel="stylesheet" href="os19.css"></head>
 <body>
 <div id="boot"><div class="mark" id="bootMark"></div><div class="bootName">D.I.R.K.</div><div class="bootBar"><i></i></div></div>
 
@@ -38,13 +38,13 @@
 
 <form id="bar">
   <span class="mark xs" id="barMark"></span>
-  <textarea id="in" rows="1" placeholder="Frag Claude oder sag, was du brauchst …"></textarea>
-  <kbd>Strg Leertaste</kbd>
+  <textarea id="in" rows="1" placeholder="Frag Claude …"></textarea>
   <button type="submit" id="send" title="Senden"></button>
 </form>
 <div id="pal" hidden><div class="pbox"><div class="prow"><span id="palIcon"></span><input id="palIn" placeholder="App, Notiz, Befehl oder Frage … (z. B. +200 IT-Auftrag, timer 10, kunde Café Ruf 400)" autocomplete="off"></div><div id="palList"></div></div></div>
 <div id="toast" hidden></div>
 <script src="icons.js"></script>
+<script src="tiles.js"></script>
 <script src="logos.js"></script>
 <script src="md.js"></script>
 <script src="widgets.js"></script>
@@ -56,4 +56,9 @@
 <script src="customw.js"></script>
 <script src="dl.js"></script>
 <script src="os17.js"></script>
+<script src="dock.js"></script>
+<script src="easy.js"></script>
+<script src="place.js"></script>
+<script src="os20.js"></script>
+<script src="os21.js"></script>
 </body></html>

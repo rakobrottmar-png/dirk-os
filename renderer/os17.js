@@ -59,7 +59,7 @@ function snipOverlay (img) {
 APPS.snip = { title: 'Ausschneiden', icon: 'scissors', w: 980, h: 680, multi: true,
   mount (root, img) {
     if (!img) {
-      root.innerHTML = `<div class="pane solo"><h2 class="ph2">Ausschneiden</h2><p class="muted" style="margin-bottom:16px">Einen Teil vom Bildschirm ausschneiden, markieren, wichtiges schwärzen und kopieren oder speichern. Schnell: <b>Druck</b>-Taste, <b>Super+Shift+S</b> oder <b>Strg+Alt+S</b>.</p>
+      root.innerHTML = `<div class="pane solo"><h2 class="ph2">Ausschneiden</h2><p class="muted small" style="margin-bottom:16px">Druck · Super+Shift+S · Strg+Alt+S</p>
         <div class="row" style="gap:8px"><button class="btn" data-d="0">${icon('scissors', 15)} Jetzt ausschneiden</button><button class="btn ghost" data-d="3">In 3 Sekunden</button><button class="btn ghost" data-d="5">In 5 Sekunden</button></div></div>`
       root.querySelectorAll('[data-d]').forEach(b => b.onclick = () => { const d = +b.dataset.d; toast(d ? 'Ausschnitt in ' + d + ' Sekunden' : 'Bereich wählen'); sys('sys:snipAgain', d) })
       return {}
@@ -159,16 +159,15 @@ APPS.share = { title: 'Bildschirm teilen', icon: 'cast', w: 720, h: 600,
       const st = await sys('sys:shareStatus'); SH.st = st
       const hide = (cfg.privacy || {}).hide !== false
       root.innerHTML = `<div class="pane solo"><h2 class="ph2">Bildschirm teilen</h2>` + (st.on
-        ? `<div class="card2 shareBox"><small class="muted">Auf dem anderen Gerät im selben WLAN im Browser öffnen</small><div class="shareUrl">${escH(st.url)}</div>
-            <small class="muted">und diesen Code eingeben</small><div class="shareCode">${escH(st.code.replace(/(\d{3})/, '$1 '))}</div></div>
-           <h4 class="h4">Schauen gerade zu</h4><div class="list">${st.viewers.map(v => `<div class="li" data-id="${v.id}"><span class="sig">${icon('monitor', 17)}</span><div><b>${escH(v.ip)}</b><small>${escH(v.name || 'Browser')}</small></div><button class="btn sm ghost" data-k="1">Trennen</button></div>`).join('') || '<div class="muted small">Noch niemand. Jedes Gerät musst du erst erlauben.</div>'}</div>
+        ? `<div class="card2 shareBox"><small class="muted">Im Browser öffnen</small><div class="shareUrl">${escH(st.url)}</div>
+            <small class="muted">Code</small><div class="shareCode">${escH(st.code.replace(/(\d{3})/, '$1 '))}</div></div>
+           <h4 class="h4">Schauen gerade zu</h4><div class="list">${st.viewers.map(v => `<div class="li" data-id="${v.id}"><span class="sig">${icon('monitor', 17)}</span><div><b>${escH(v.ip)}</b><small>${escH(v.name || 'Browser')}</small></div><button class="btn sm ghost" data-k="1">Trennen</button></div>`).join('') || '<div class="muted small">Noch niemand</div>'}</div>
            <button class="btn red" style="margin-top:18px" data-a="stop">Teilen beenden</button>`
-        : `<p class="muted" style="margin-bottom:14px">Andere Geräte in deinem WLAN (Handy, Laptop, Fernseher mit Browser) können deinen Bildschirm sehen. Sie können nichts klicken oder tippen.</p>
-           <div class="feat list"><div class="li"><span class="sig">${icon('lock', 17)}</span><div><b>Nur mit Code und deiner Erlaubnis</b><small>Neuer Code bei jedem Start, jedes Gerät erlaubst du einzeln, nach 5 falschen Codes ist Schluss.</small></div></div>
-           <div class="li"><span class="sig">${icon('wifi', 17)}</span><div><b>Bleibt in deinem WLAN</b><small>Kein fremder Server. Das Bild läuft verschlüsselt direkt zum anderen Gerät. Spätestens nach 2 Stunden aus.</small></div></div></div>
-           <div class="rowc"><span>${icon('shield2', 18)}<b>Geld, Kunden und Meldungen beim Teilen verbergen</b></span>${sw('ph', hide)}</div>
+        : `<div class="feat list"><div class="li"><span class="sig">${icon('lock', 17)}</span><div><b>Nur mit Code und Erlaubnis</b><small>Zuschauer können nichts steuern</small></div></div>
+           <div class="li"><span class="sig">${icon('wifi', 17)}</span><div><b>Nur im eigenen WLAN</b><small>verschlüsselt, max. 2 Stunden</small></div></div></div>
+           <div class="rowc"><span>${icon('shield2', 18)}<b>Geld und Kunden verbergen</b></span>${sw('ph', hide)}</div>
            <button class="btn" style="margin-top:16px" data-a="start">${icon('cast', 15)} Teilen starten</button>
-           <p class="muted small" style="margin-top:16px">In Videoanrufen (Discord, Zoom, Teams oder Meet im Browser) teilst du direkt im jeweiligen Programm über „Bildschirm teilen“.</p>`) + '</div>'
+           `) + '</div>'
       root.querySelector('[data-a=start]')?.addEventListener('click', async () => { const s = await sys('sys:shareStart'); shareUi(s); if (!s.on) toast('Teilen ging nicht'); draw() })
       root.querySelector('[data-a=stop]')?.addEventListener('click', async () => { shareUi(await sys('sys:shareStop')); draw() })
       root.querySelectorAll('[data-k]').forEach(b => b.onclick = async () => { await sys('sys:shareKick', +b.closest('.li').dataset.id); draw() })
@@ -187,8 +186,8 @@ function applyLook () {
   r.style.zoom = L.zoom && L.zoom !== 100 ? L.zoom / 100 : ''
   b.dataset.ecken = L.ecken || 'normal'; b.dataset.schrift = L.schrift || 'standard'
   b.classList.toggle('glas', L.glas === 'an'); b.classList.toggle('noanim', L.animationen === 'aus')
-  b.classList.toggle('nodate', L.datum === 'aus'); b.classList.toggle('noclaude', L.claudeleiste === 'aus')
-  b.classList.toggle('phide', (cfg.privacy || {}).hide !== false)
+  b.classList.toggle('nodate', L.datum !== 'an'); b.classList.toggle('noclaude', L.claudeleiste === 'aus')
+  b.classList.toggle('gruss', !!L.gruss); b.classList.toggle('phide', (cfg.privacy || {}).hide !== false)
   const R = { kompakt: [168, 86], normal: [196, 100], gross: [232, 118] }[L.raster] || [196, 100]
   r.style.setProperty('--gc', R[0] + 'px'); r.style.setProperty('--gr', R[1] + 'px')
   r.style.setProperty('--wall', WALL ? `url("${WALL}")` : 'none'); r.style.setProperty('--walldim', ((L.abdunkeln ?? 35) / 100).toFixed(2))
@@ -221,19 +220,18 @@ function EXTRA_PANES ({ pane, H, go }) {
       pane.innerHTML = H('Datenschutz und Sicherheit', 'Was dich und deine Daten schützt. Alles bleibt auf deinem Rechner, außer was du selbst an Claude schickst.') + (s.test ? testNote : '') +
         `<h4 class="h4">Schutz</h4>
         <div class="rowc"><span>${icon('lock', 18)}<b>Festplatte verschlüsselt</b></span>${s.test ? '<span class="muted">nur im echten D.I.R.K.</span>' : st(s.crypt, 'Ja', 'Nein')}</div>
-        ${!s.test && !s.crypt ? '<p class="muted small">Verschlüsseln geht nur beim Installieren: dort „Geführt – gesamte Platte mit verschlüsseltem LVM“ wählen. Dann kommt ohne dein Passwort niemand an deine Daten, auch nicht, wenn der Laptop gestohlen wird.</p>' : ''}
-        <div class="rowc"><span>${icon('shield2', 18)}<b>Firewall</b><small class="muted">&nbsp;blockt Zugriffe von außen</small></span>${s.test ? '<span class="muted">nur im echten D.I.R.K.</span>' : `${st(s.firewall, 'An', 'Aus')}<button class="btn sm ghost" data-fw="${s.firewall ? 0 : 1}">${s.firewall ? 'Ausschalten' : 'Einschalten'}</button>`}</div>
+        ${!s.test && !s.crypt ? '<p class="muted small">Geht nur beim Installieren („verschlüsseltes LVM“).</p>' : ''}
+        <div class="rowc"><span>${icon('shield2', 18)}<b>Firewall</b></span>${s.test ? '<span class="muted">nur im echten D.I.R.K.</span>' : `${st(s.firewall, 'An', 'Aus')}<button class="btn sm ghost" data-fw="${s.firewall ? 0 : 1}">${s.firewall ? 'Ausschalten' : 'Einschalten'}</button>`}</div>
         <div class="rowc"><span>${icon('refresh', 18)}<b>Sicherheitsupdates automatisch</b></span>${s.test ? '<span class="muted">nur im echten D.I.R.K.</span>' : `${st(s.autoUpd, 'An', 'Aus')}<button class="btn sm ghost" data-au="${s.autoUpd ? 0 : 1}">${s.autoUpd ? 'Ausschalten' : 'Einschalten'}</button>`}</div>
         <div class="rowc"><span>${icon('clockS', 18)}<b>Bildschirm sperren nach</b></span><select class="field" style="width:auto" data-lock>${[[0, 'Nie'], [1, '1 Minute'], [5, '5 Minuten'], [10, '10 Minuten'], [15, '15 Minuten'], [30, '30 Minuten']].map(([v, n]) => `<option value="${v}" ${s.lockMin === v ? 'selected' : ''}>${n}</option>`).join('')}</select></div>
-        <div class="rowc"><span>${icon('lock', 18)}<b>Jetzt sperren</b><small class="muted">&nbsp;auch mit Super+L</small></span><button class="btn sm ghost" data-a="lock">Sperren</button></div>
-        <h4 class="h4">Bildschirm teilen und Ausschneiden</h4>
-        <div class="rowc"><span>${icon('cast', 18)}<b>Geld, Kunden und Meldungen beim Teilen verbergen</b></span>${sw('ph', hide)}</div>
-        <div class="rowc"><span>${icon('redact', 18)}<b>Beim Ausschneiden schwärzen statt verwischen</b><small class="muted">&nbsp;Verwischtes kann man oft zurückrechnen, Schwarz nicht</small></span><span class="ok2">Immer</span></div>
+        <div class="rowc"><span>${icon('lock', 18)}<b>Jetzt sperren</b><small class="muted">&nbsp;Super+L</small></span><button class="btn sm ghost" data-a="lock">Sperren</button></div>
+        <h4 class="h4">Teilen</h4>
+        <div class="rowc"><span>${icon('cast', 18)}<b>Geld und Kunden beim Teilen verbergen</b></span>${sw('ph', hide)}</div>
         <h4 class="h4">Claude und deine Daten</h4>
-        <p class="muted small" style="margin:-4px 0 10px">Claude bekommt nur, was du eintippst, und die Notizen, die es zum Antworten aus deinem Vault liest. Das geht über dein Claude-Abo an Anthropic. Eigene Widgets laufen abgeschottet und kommen nicht an deine Dateien.</p>
+        
         <div class="rowc"><span>${icon('spark', 18)}<b>Gespräch mit Claude vergessen</b></span><button class="btn sm ghost" data-a="forget">Vergessen</button></div>
-        <div class="rowc"><span>${icon('copy', 18)}<b>Zwischenablage leeren</b><small class="muted">&nbsp;gut nach Passwörtern</small></span><button class="btn sm ghost" data-a="clip">Leeren</button></div>
-        <div class="rowc"><span>${icon('grid', 18)}<b>Eigene Widgets von Claude</b><small class="muted">&nbsp;${Object.keys(cfg.custom || {}).length} Stück</small></span><button class="btn sm ghost" data-a="cw" ${Object.keys(cfg.custom || {}).length ? '' : 'disabled'}>Alle entfernen</button></div>`
+        <div class="rowc"><span>${icon('copy', 18)}<b>Zwischenablage leeren</b></span><button class="btn sm ghost" data-a="clip">Leeren</button></div>
+        <div class="rowc"><span>${icon('grid', 18)}<b>Eigene Widgets</b><small class="muted">&nbsp;${Object.keys(cfg.custom || {}).length}</small></span><button class="btn sm ghost" data-a="cw" ${Object.keys(cfg.custom || {}).length ? '' : 'disabled'}>Alle entfernen</button></div>`
       pane.querySelectorAll('[data-fw]').forEach(b => b.onclick = async () => { await sys('sys:secSet', { firewall: b.dataset.fw === '1' }); toast('Im Terminal dein Passwort eingeben') })
       pane.querySelectorAll('[data-au]').forEach(b => b.onclick = async () => { await sys('sys:secSet', { autoUpd: b.dataset.au === '1' }); toast('Im Terminal dein Passwort eingeben') })
       pane.querySelector('[data-lock]').onchange = async e => { await sys('sys:lockSet', +e.target.value); toast('Gespeichert') }
@@ -256,34 +254,34 @@ function EXTRA_PANES ({ pane, H, go }) {
         <h4 class="h4">Schrift</h4>${pick('schrift', [['standard', 'Standard'], ['serif', 'Mit Serifen'], ['mono', 'Wie Code']], L.schrift || 'standard')}
         <h4 class="h4">Widget-Plätze</h4>${pick('raster', [['kompakt', 'Kompakt'], ['normal', 'Normal'], ['gross', 'Groß']], L.raster || 'normal')}
         <h4 class="h4">Oberfläche</h4>
-        <div class="rowc"><span><b>Glas-Effekt</b><small class="muted">&nbsp;Karten leicht durchsichtig</small></span>${sw('glas', L.glas === 'an')}</div>
+        <div class="rowc"><span><b>Glas-Effekt</b></span>${sw('glas', L.glas === 'an')}</div>
         <div class="rowc"><span><b>Animationen</b></span>${sw('animationen', L.animationen !== 'aus')}</div>
         <div class="rowc"><span><b>Uhr mit Sekunden</b></span>${sw('sekunden', L.sekunden === 'an')}</div>
-        <div class="rowc"><span><b>Datum in der Leiste</b></span>${sw('datum', L.datum !== 'aus')}</div>
-        <div class="rowc"><span><b>Claude-Eingabe unten</b><small class="muted">&nbsp;aus: Strg+Leertaste öffnet Claude trotzdem</small></span>${sw('claudeleiste', L.claudeleiste !== 'aus')}</div>
+        <div class="rowc"><span><b>Datum in der Leiste</b></span>${sw('datum', L.datum === 'an')}</div>
+        <div class="rowc"><span><b>Claude-Eingabe unten</b></span>${sw('claudeleiste', L.claudeleiste !== 'aus')}</div>
         <div class="rowc"><span><b>Eigener Gruß im Widget „Jetzt“</b></span><input class="field" style="width:260px" maxlength="60" data-gruss value="${escH(L.gruss || '')}" placeholder="z. B. Los geht's, Jakob."></div>
         <h4 class="h4">Hintergrundbild</h4>
-        <div class="row" style="gap:8px;align-items:center"><label class="btn sm ghost">${icon('image', 14)} Bild wählen<input type="file" accept="image/png,image/jpeg,image/webp" data-wall hidden></label>${bild ? '<button class="btn sm ghost" data-a="nowall">Entfernen</button>' : ''}<span class="muted small">PNG, JPG oder WebP, bis 10 MB</span></div>
+        <div class="row" style="gap:8px;align-items:center"><label class="btn sm ghost">${icon('image', 14)} Bild wählen<input type="file" accept="image/png,image/jpeg,image/webp" data-wall hidden></label>${bild ? '<button class="btn sm ghost" data-a="nowall">Entfernen</button>' : ''}</div>
         ${bild ? `<div class="row" style="gap:12px;margin-top:10px"><span class="small">Abdunkeln</span><input type="range" min="0" max="80" step="5" value="${L.abdunkeln ?? 35}" data-dim style="flex:1"><b data-dv>${L.abdunkeln ?? 35} %</b></div>` : ''}
         <h4 class="h4">Im Startmenü angeheftet</h4><div class="pins">${[...Object.entries(APPS).map(([k, A]) => [k, A.title]), ['claude', 'Claude']].map(([k, n]) => `<label class="pinc"><input type="checkbox" value="${k}" ${pins.includes(k) ? 'checked' : ''}> ${escH(n)}</label>`).join('')}</div>
-        <h4 class="h4">Eigenes CSS (für Profis)</h4><p class="muted small" style="margin:-4px 0 8px">Ändert jedes Detail. Lädt nichts aus dem Internet. Leer lassen = aus.</p>
+        <h4 class="h4">Eigenes CSS (für Profis)</h4>
         <textarea class="field mono" rows="6" data-css spellcheck="false" placeholder="#top { background: #000 }">${escH(L.css || '')}</textarea>
         <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" data-a="css">CSS übernehmen</button></div>
         <h4 class="h4">Sichern und Zurücksetzen</h4>
         <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm ghost" data-a="exp">${icon('save', 14)} Einstellungen sichern</button><label class="btn sm ghost">${icon('download', 14)} Einstellungen laden<input type="file" accept="application/json,.json" data-imp hidden></label><button class="btn sm ghost red2" data-a="reset">Aussehen zurücksetzen</button></div>
-        <p class="muted small" style="margin-top:10px">Claude kann das alles auch für dich ändern, zum Beispiel: „Mach die Ecken rund und alles 10 % größer“.</p>`
+        `
       pane.querySelector('[data-go]').onclick = () => go('design')
       const z = pane.querySelector('[data-zoom]'); z.oninput = () => pane.querySelector('[data-zv]').textContent = z.value + ' %'; z.onchange = () => setLook({ zoom: +z.value === 100 ? '' : +z.value })
       pane.querySelectorAll('[data-lk]').forEach(b => b.onclick = async () => { await setLook({ [b.dataset.lk]: b.dataset.v === 'normal' || b.dataset.v === 'standard' ? '' : b.dataset.v }); if (b.dataset.lk === 'raster') drawDesk(false); go('custom') })
-      const SW = { glas: ['an', ''], animationen: ['', 'aus'], sekunden: ['an', ''], datum: ['', 'aus'], claudeleiste: ['', 'aus'] }
+      const SW = { glas: ['an', ''], animationen: ['', 'aus'], sekunden: ['an', ''], datum: ['an', ''], claudeleiste: ['', 'aus'] }
       pane.querySelectorAll('[data-sw]').forEach(b => b.onclick = async () => { const k = b.dataset.sw, on = b.classList.contains('on'); await setLook({ [k]: on ? SW[k][1] : SW[k][0] }); go('custom') })
       pane.querySelector('[data-gruss]').onchange = e => setLook({ gruss: e.target.value.trim() })
       const d = pane.querySelector('[data-dim]'); if (d) { d.oninput = () => pane.querySelector('[data-dv]').textContent = d.value + ' %'; d.onchange = () => setLook({ abdunkeln: +d.value }) }
       pane.querySelector('[data-wall]').onchange = e => {
-        const f = e.target.files[0]; if (!f) return; if (f.size > 10e6) return toast('Bild ist größer als 10 MB')
-        const r = new FileReader(); r.onload = async () => { if (await sys('sys:wallSet', r.result)) { WALL = r.result; await setTheme({ bg: 'bild' }); go('custom') } else toast('Dieses Bild geht nicht') }; r.readAsDataURL(f)
+        const f = e.target.files[0]; if (!f) return; if (f.size > 80e6) return toast('Bild ist größer als 80 MB')
+        const r = new FileReader(); r.onload = async () => { if (await sys('sys:wallSet', r.result)) { WALL = await sys('sys:wallGet'); await setTheme({ bg: 'bild' }); go('custom') } else toast('Dieses Bild geht nicht') }; r.readAsDataURL(f)
       }
-      pane.querySelectorAll('.pinc input').forEach(i => i.onchange = () => setLook({ pins: [...pane.querySelectorAll('.pinc input:checked')].map(x => x.value) }))
+      pane.querySelectorAll('.pinc input').forEach(i => i.onchange = () => setLook({ pins: [...pane.querySelectorAll('.pinc input:checked')].map(x => x.value).concat(pins.filter(k => k.startsWith('app:'))) }))
       pane.querySelector('[data-imp]').onchange = e => {
         const f = e.target.files[0]; if (!f) return
         const r = new FileReader(); r.onload = async () => { let o; try { o = JSON.parse(r.result) } catch {} const c = await sys('sys:cfgImport', o); if (!c) return toast('Das ist keine D.I.R.K.-Einstellungsdatei'); cfg = await window.os.cfg(); applyTheme(); drawDesk(false); wMenu(); toast('Einstellungen geladen'); go('custom') }; r.readAsText(f)

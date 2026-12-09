@@ -8,13 +8,13 @@ function refreshW (id) { const el = document.querySelector(`.w[data-id=${id}]`);
 const orb = '<span class="orb"></span>'
 
 // ---------- KI-Briefing ----------
-W.briefing = { title: 'KI-Briefing', icon: 'spark', w: 420, h: 300,
+W.briefing = { title: 'Briefing', icon: 'spark', w: 420, h: 300,
   html: () => `<div class="brief" data-k="t"></div><div class="row" style="margin-top:auto;gap:6px;flex-wrap:wrap">
     <button class="btn sm" data-q="day">${icon('spark', 13)} Mein Tag</button><button class="btn sm ghost" data-q="money">Geld-Idee</button><button class="btn sm ghost" data-q="week">Wochenziel</button></div>`,
   init (el) {
     const box = el.querySelector('[data-k=t]'), b = cfg.briefing
     box.innerHTML = b && b.text ? md(b.text) + `<div class="muted small">${escH(b.label)} · ${new Date(b.at).toLocaleString('de-DE', { weekday: 'short', hour: '2-digit', minute: '2-digit' })}</div>`
-      : '<p class="muted">Ich lese deinen Vault und sage dir, was heute wirklich zählt. Klick auf „Mein Tag“.</p>'
+      : '<p class="muted">Was zählt heute?</p>'
     const Q = {
       day: ['Mein Tag', 'Lies im Vault "07 Entscheidungen & Aufgaben/Offene Punkte & Nächste Schritte.md" und "02 Geschäft & Finanzen/Start 2030 – Fahrplan.md". Nenne die 3 wichtigsten Dinge für heute als Liste (je eine Zeile, konkret) und einen kurzen motivierenden Satz.'],
       money: ['Geld-Idee', 'Lies "02 Geschäft & Finanzen/IT-Aufträge – So geht\'s.md" und "02 Geschäft & Finanzen/25.000 € bis 2029 verdienen.md". Gib mir EINE konkrete Sache, die ich heute oder diese Woche tun kann, um Geld zu verdienen (wen ansprechen, was anbieten, welcher Preis). Max 4 Zeilen.'],
@@ -42,7 +42,7 @@ W.geld = { title: 'Geld & Ziel 2029', icon: 'money', w: 420, h: 330,
     el.querySelector('[data-k=p]').textContent = Math.floor(sum / g * 100) + ' % von ' + eur(g)
     el.querySelector('[data-k=b]').style.width = Math.min(100, Math.max(0, sum / g * 100)) + '%'
     const m = Math.max(1, (2029 - new Date().getFullYear()) * 12 + 12 - new Date().getMonth())
-    el.querySelector('[data-k=t]').textContent = sum >= g ? 'Ziel erreicht. Stark.' : `Noch ${eur(g - sum)}: ca. ${eur((g - sum) / m)} pro Monat bis Ende 2029.`
+    el.querySelector('[data-k=t]').textContent = sum >= g ? 'Ziel erreicht. Stark.' : `${eur((g - sum) / m)} pro Monat bis 2029`
     // letzte 6 Monate als Balken
     const months = [...Array(6)].map((_, i) => { const d = new Date(); d.setDate(1); d.setMonth(d.getMonth() - 5 + i); return d.toISOString().slice(0, 7) })
     const vals = months.map(k => inc.filter(x => x.d.startsWith(k)).reduce((s, x) => s + x.amt, 0)), mx = Math.max(100, ...vals.map(Math.abs))
@@ -61,7 +61,7 @@ W.geld = { title: 'Geld & Ziel 2029', icon: 'money', w: 420, h: 330,
 // ---------- Kunden & Aufträge (Kanban) ----------
 const COLS = [['lead', 'Kontakt'], ['offer', 'Angebot'], ['job', 'Auftrag'], ['paid', 'Bezahlt']]
 W.pipeline = { title: 'Kunden & Aufträge', icon: 'users', w: 640, h: 330,
-  html: () => `<div class="kan" data-k="k"></div><form class="row add" data-k="f"><input class="field" placeholder="Neuer Kunde, z. B. Sportverein Leutkirch – Website" required><input class="field" type="number" placeholder="€" style="width:90px"><button class="btn sm">${icon('plus', 13)}</button></form>`,
+  html: () => `<div class="kan" data-k="k"></div><form class="row add" data-k="f"><input class="field" placeholder="Neuer Kunde" required><input class="field" type="number" placeholder="€" style="width:90px"><button class="btn sm">${icon('plus', 13)}</button></form>`,
   init (el) {
     const deals = cfg.deals || [], k = el.querySelector('[data-k=k]')
     k.innerHTML = COLS.map(([c, t]) => { const ds = deals.filter(d => d.col === c), s = ds.reduce((a, d) => a + (+d.amt || 0), 0)
@@ -102,7 +102,7 @@ W.habits = { title: 'Gewohnheiten', icon: 'check', w: 360, h: 300,
     el.querySelector('[data-k=l]').innerHTML = hs.map(h => { const on = (log[today()] || []).includes(h)
       return `<div class="habit ${on ? 'on' : ''}" data-h="${escH(h)}"><button class="box">${icon('check', 12)}</button><span class="hn">${escH(h)}</span><span class="dots">${days.map(d => `<i class="${(log[d] || []).includes(h) ? 'y' : ''}"></i>`).join('')}</span><b>${streak(h) || ''}</b></div>` }).join('')
     const done = (log[today()] || []).length
-    el.querySelector('[data-k=s]').textContent = done === hs.length ? 'Alles geschafft heute. So wird man erfolgreich.' : `${done} von ${hs.length} heute · Zahl = Tage am Stück`
+    el.querySelector('[data-k=s]').textContent = done === hs.length ? 'Alles geschafft' : `${done}/${hs.length} heute`
     el.querySelectorAll('.habit').forEach(r => r.querySelector('.box').onclick = async () => {
       const t = log[today()] || [], h = r.dataset.h
       await setC({ habitLog: { ...log, [today()]: t.includes(h) ? t.filter(x => x !== h) : [...t, h] } }); W.habits.init(el)

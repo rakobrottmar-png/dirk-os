@@ -19,7 +19,7 @@ echo 'LANG=de_DE.UTF-8' > /etc/default/locale
 printf 'XKBLAYOUT="de"\n' > /etc/default/keyboard
 # Oberflaeche installieren
 cd /opt/dirk-os && npm install --no-audit --no-fund --omit=optional
-chmod +x /opt/dirk-os/linux/session.sh /opt/dirk-os/bin/dirkctl /opt/dirk-os/bin/dirkctl.js
+chmod +x /opt/dirk-os/linux/session.sh /opt/dirk-os/bin/dirkctl /opt/dirk-os/bin/dirkctl.js /usr/local/bin/prime-run
 # dirkctl: damit Claude und das Terminal das System steuern koennen
 ln -sf /opt/dirk-os/bin/dirkctl /usr/local/bin/dirkctl
 # Claude Code

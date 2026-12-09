@@ -27,7 +27,7 @@ const W = {
         el.querySelector('[data-k=n]').innerHTML = `${eur(now)} <span class="muted" style="font-size:16px">von ${eur(goal)}</span>`
         el.querySelector('[data-k=b]').style.width = Math.min(100, now / goal * 100) + '%'
         const m = Math.max(1, (2029 - new Date().getFullYear()) * 12 + 12 - new Date().getMonth())
-        el.querySelector('[data-k=t]').textContent = now >= goal ? 'Ziel erreicht.' : `Noch ca. ${eur((goal - now) / m)} pro Monat bis Ende 2029.`
+        el.querySelector('[data-k=t]').textContent = now >= goal ? 'Ziel erreicht.' : `${eur((goal - now) / m)} pro Monat bis 2029`
       }
       draw()
       el.querySelector('[data-k=e]').onclick = () => {
@@ -42,7 +42,7 @@ const W = {
     html: () => `<div class="tasks" data-k="l"></div>`,
     async init (el) {
       const list = await window.os.tasks(), box = el.querySelector('[data-k=l]')
-      box.innerHTML = list.length ? list.slice(0, 14).map((t, i) => `<div class="task" data-i="${i}"><button class="box">${icon('check', 12)}</button><div>${escH(t.text)}<small>${escH(t.group)}</small></div><button class="ask">fragen</button></div>`).join('') : '<div class="muted">Nichts offen.</div>'
+      box.innerHTML = list.length ? list.slice(0, 14).map((t, i) => `<div class="task" data-i="${i}"><button class="box">${icon('check', 12)}</button><div class="tt" title="${escH(t.text)}">${escH(t.text)}</div><button class="ask">fragen</button></div>`).join('') : '<div class="muted">Nichts offen.</div>'
       box.querySelectorAll('.task').forEach(r => {
         const t = list[+r.dataset.i]
         r.querySelector('.box').onclick = async () => { if (await window.os.done(t)) { r.classList.add('ok'); toast('Im Vault abgehakt'); setTimeout(() => W.schritte.init(el), 900) } }

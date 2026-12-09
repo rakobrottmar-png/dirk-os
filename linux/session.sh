@@ -19,11 +19,17 @@ command -v xbindkeys >/dev/null && xbindkeys -f "$APP/linux/xbindkeysrc"
 # Sperren (Ein/Aus-Menue) zeigt den D.I.R.K.-Anmeldebildschirm
 command -v light-locker >/dev/null && light-locker --lock-on-suspend &
 mkdir -p "$HOME/Bilder/Bildschirmfotos"
-cd "$APP"
+# Updates liegen in ~/.local/share/dirk-os/app (siehe updater.js). Die installierte Version in /opt bleibt immer da.
+SYS="$APP"; UPD="$HOME/.local/share/dirk-os/app"; FAILS=0
+pick() { if [ -f "$UPD/package.json" ] && [ -f "$UPD/main.js" ] && [ ! -f "$UPD/.kaputt" ]; then echo "$UPD"; else echo "$SYS"; fi }
+cd "$SYS"
 # Stuerzt die Oberflaeche ab, startet sie neu. Beenden ueber das Ein/Aus-Menue.
+# Startet ein Update dreimal hintereinander nicht (unter 15 Sekunden), wird es als kaputt markiert: dann laeuft wieder die alte Version.
 while true; do
-  "$APP/node_modules/electron/dist/electron" "$APP" --no-sandbox
+  RUN=$(pick); T0=$(date +%s)
+  "$SYS/node_modules/electron/dist/electron" "$RUN" --no-sandbox
   [ -f /tmp/dirk-os-quit ] && { rm -f /tmp/dirk-os-quit; break; }
+  if [ "$RUN" = "$UPD" ] && [ $(( $(date +%s) - T0 )) -lt 15 ]; then FAILS=$((FAILS+1)); [ $FAILS -ge 3 ] && { touch "$UPD/.kaputt"; FAILS=0; }; else FAILS=0; fi
   sleep 1
 done
 pkill -u "$USER" xbindkeys 2>/dev/null

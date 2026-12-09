@@ -34,7 +34,7 @@ APPS.downloads = { title: 'Downloads', icon: 'download', w: 760, h: 600,
     inp.onkeydown = e => { if (e.key === 'Enter') go() }
     const draw = async () => {
       const st = await sys('sys:dlState'); for (const d of st.items) DL.live.set(d.id, d)
-      root.querySelector('.dlhint').textContent = `Alles landet in ${st.dir}. Auch was du in Firefox oder Chromium herunterlädst, siehst du hier.`
+      root.querySelector('.dlhint').textContent = st.dir
       drawLive()
       const L = root.querySelector('.dlfiles')
       L.innerHTML = st.files.length ? st.files.map(f => `<div class="li" data-p="${escH(f.path)}" data-risky="${f.risky ? 1 : ''}"><span class="sig">${icon(fileIcon({ ext: f.name.split('.').pop().toLowerCase() }), 18)}</span><div><b>${escH(f.name)}</b><small>${fmtB(f.size)} · ${when(f.mtime)}${f.risky ? ' · Programm' : ''}</small></div><button class="btn sm ghost" data-a="open">Öffnen</button><button class="btn sm ghost" data-a="show">Ordner</button><button class="ico" data-a="trash" title="In den Papierkorb">${icon('trash', 16)}</button></div>`).join('')

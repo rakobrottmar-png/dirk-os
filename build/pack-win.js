@@ -8,9 +8,13 @@ const root = path.join(__dirname, '..')
 const pkg = require(path.join(root, 'package.json'))
 const out = path.join(root, 'dist-win', 'D.I.R.K. Probe')
 const dist = path.join(root, 'node_modules', 'electron', 'dist')
-const APP_FILES = ['main.js', 'preload.js', 'package.json', 'system.js', 'ctl.js', 'ctl-path.js', 'downloads.js', 'share.js', 'renderer', 'bin']
+const APP_FILES = ['main.js', 'preload.js', 'package.json', 'system.js', 'ctl.js', 'ctl-path.js', 'downloads.js', 'share.js', 'updater.js', 'renderer', 'bin']
 
-fs.rmSync(out, { recursive: true, force: true })
+// Erst umbenennen: klappt das nicht, ist die Probe gerade offen. Dann nichts loeschen und abbrechen.
+if (fs.existsSync(out)) {
+  try { fs.renameSync(out, out + ' alt') } catch { console.error('Die Probeversion ist gerade offen. Bitte schliessen und nochmal bauen.'); process.exit(1) }
+  fs.rmSync(out + ' alt', { recursive: true, force: true })
+}
 fs.cpSync(dist, out, { recursive: true })
 fs.renameSync(path.join(out, 'electron.exe'), path.join(out, 'D.I.R.K..exe'))
 fs.rmSync(path.join(out, 'resources', 'default_app.asar'), { force: true })

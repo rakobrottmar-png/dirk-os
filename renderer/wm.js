@@ -29,7 +29,7 @@ const WM = (() => {
     const w = Math.min(A.w || 940, L.clientWidth - 30), h = Math.min(A.h || 620, L.clientHeight - 30)
     el.className = 'win'; el.dataset.id = id
     el.style.cssText = `width:${w}px;height:${h}px;left:${Math.max(8, (L.clientWidth - w) / 2 + n * 28)}px;top:${Math.max(8, (L.clientHeight - h) / 2 - 24 + n * 28)}px`
-    el.innerHTML = `<div class="wt"><span class="wi">${icon(A.icon, 15)}</span><b>${A.title}</b><span class="sp"></span><button data-a="min" title="Minimieren">${icon('min', 15)}</button><button data-a="max" title="Maximieren">${icon('max', 13)}</button><button data-a="close" class="cl" title="Schließen">${icon('x', 15)}</button></div><div class="wc"></div><i class="rs"></i>`
+    el.innerHTML = `<div class="wt"><span class="wi">${appTile(appId, 18)}</span><b>${A.title}</b><span class="sp"></span><button data-a="min" title="Minimieren">${icon('min', 15)}</button><button data-a="max" title="Maximieren">${icon('max', 13)}</button><button data-a="close" class="cl" title="Schließen">${icon('x', 15)}</button></div><div class="wc"></div><i class="rs"></i>`
     L.appendChild(el)
     const rec = { el, app: appId, min: false, api: {} }; wins.set(id, rec)
     el.addEventListener('pointerdown', () => focus(id), true)
@@ -81,7 +81,7 @@ const WM = (() => {
   // Taskleiste oben links: offene Fenster
   function bar () {
     const t = $('#task'); if (!t) return
-    t.innerHTML = [...wins].map(([id, w]) => `<button class="tk ${w.el.classList.contains('front') && !w.min ? 'on' : ''} ${w.min ? 'mn' : ''}" data-id="${id}" title="${escH(APPS[w.app].title)}">${icon(APPS[w.app].icon, 15)}<span>${escH(APPS[w.app].title)}</span></button>`).join('')
+    t.innerHTML = [...wins].map(([id, w]) => `<button class="tk ${w.el.classList.contains('front') && !w.min ? 'on' : ''} ${w.min ? 'mn' : ''}" data-id="${id}" title="${escH(APPS[w.app].title)}">${appTile(w.app, 18)}<span>${escH(APPS[w.app].title)}</span></button>`).join('')
     t.querySelectorAll('.tk').forEach(b => b.onclick = () => {
       const r = wins.get(b.dataset.id); if (!r) return
       if (r.min) { r.min = false; r.el.classList.remove('mini'); focus(b.dataset.id) } else if (r.el.classList.contains('front')) minimize(b.dataset.id); else focus(b.dataset.id)
@@ -105,12 +105,12 @@ async function startMenu (show) {
 async function smDraw () {
   const q = $('#smIn').value.trim().toLowerCase()
   if (!startApps) startApps = await window.os.apps()
-  const pinned = ((cfg.look && cfg.look.pins) || ['files', 'settings', 'apps', 'downloads', 'snip', 'share', 'storage', 'claude']).map(k => [k, k === 'claude' ? 'Claude' : APPS[k] && APPS[k].title]).filter(x => x[1])
-  $('#smPin').innerHTML = q ? '' : pinned.map(([k, n]) => `<button class="sa" data-sys="${k}"><span class="si">${icon(k === 'claude' ? 'spark' : APPS[k].icon, 22)}</span><span>${n}</span></button>`).join('')
+  const pinned = ((cfg.look && cfg.look.pins) || ['files', 'settings', 'apps', 'downloads', 'snip', 'share', 'storage', 'claude']).map(k => [k, k.startsWith('app:') ? ((cfg.look.pinNames || {})[k.slice(4)] || 'App') : k === 'claude' ? 'Claude' : APPS[k] && APPS[k].title]).filter(x => x[1])
+  $('#smPin').innerHTML = q ? '' : pinned.map(([k, n]) => k.startsWith('app:') ? `<button class="sa" data-app="${escH(k.slice(4))}"><span class="si tli">${appLogo(n)}</span><span>${escH(n)}</span></button>` : `<button class="sa" data-sys="${k}"><span class="si tli">${appTile(k, 44)}</span><span>${n}</span></button>`).join('')
   $('#smPinH').hidden = !!q
   const list = startApps.filter(a => !q || a.name.toLowerCase().includes(q))
   const sysHits = q ? Object.entries(APPS).filter(([, A]) => A.title.toLowerCase().includes(q)) : []
-  $('#smAll').innerHTML = sysHits.map(([k, A]) => `<button class="sl" data-sys="${k}"><span class="si sm">${icon(A.icon, 16)}</span>${escH(A.title)}<span class="muted small" style="margin-left:auto">System</span></button>`).join('') +
+  $('#smAll').innerHTML = sysHits.map(([k, A]) => `<button class="sl" data-sys="${k}"><span class="si sm tli">${appTile(k, 26)}</span>${escH(A.title)}<span class="muted small" style="margin-left:auto">System</span></button>`).join('') +
     list.slice(0, q ? 40 : 400).map(a => `<button class="sl" data-app="${escH(a.id)}"><span class="si sm lgw" data-ic="${escH(a.id)}">${appLogo(a.name, 'sm')}</span>${escH(a.name)}</button>`).join('') || '<div class="muted" style="padding:10px">Nichts gefunden.</div>'
   $$('#startMenu [data-sys]').forEach(b => b.onclick = () => { startMenu(false); if (b.dataset.sys === 'claude') openChat(true); else WM.open(b.dataset.sys) })
   $$('#startMenu [data-app]').forEach(b => b.onclick = () => { startMenu(false); window.os.openApp(b.dataset.app); toast(b.textContent.trim() + ' startet') })
@@ -143,16 +143,16 @@ async function quick (show) {
 }
 
 // ---------- Design ----------
-const ACCENTS = { ton: ['#d97757', '#c6613f'], rot: ['#d0524a', '#b23f38'], pink: ['#d65a8f', '#bb4477'], gelb: ['#d6a12b', '#b8871c'], gruen: ['#3d8a5a', '#2f6f47'],
+const ACCENTS = { system: ['#2f7cf6', '#1f66d6'], ton: ['#d97757', '#c6613f'], rot: ['#d0524a', '#b23f38'], pink: ['#d65a8f', '#bb4477'], gelb: ['#d6a12b', '#b8871c'], gruen: ['#3d8a5a', '#2f6f47'],
   tuerkis: ['#2f9c9a', '#237f7d'], himmel: ['#3a9fd6', '#2c84b6'], blau: ['#4a7fc1', '#3a68a3'], lila: ['#8a63c9', '#7250ab'], grau: ['#6b6a64', '#4f4e49'] }
-const ACCENT_NAMES = { ton: 'Ton', rot: 'Rot', pink: 'Pink', gelb: 'Gelb', gruen: 'Grün', tuerkis: 'Türkis', himmel: 'Himmelblau', blau: 'Blau', lila: 'Lila', grau: 'Grau' }
+const ACCENT_NAMES = { system: 'System', ton: 'Ton', rot: 'Rot', pink: 'Pink', gelb: 'Gelb', gruen: 'Grün', tuerkis: 'Türkis', himmel: 'Himmelblau', blau: 'Blau', lila: 'Lila', grau: 'Grau' }
 // Eigene Farbe (#rrggbb): die dunklere Variante fuer Hover wird ausgerechnet
 const isHex = c => /^#[0-9a-f]{6}$/i.test(c || '')
 const shade = c => '#' + [1, 3, 5].map(i => Math.round(parseInt(c.slice(i, i + 2), 16) * 0.82).toString(16).padStart(2, '0')).join('')
 function applyTheme () {
-  const t = cfg.theme || {}, a = ACCENTS[t.accent] || (isHex(t.accent) ? [t.accent, shade(t.accent)] : ACCENTS.ton), r = document.documentElement.style
+  const t = cfg.theme || {}, a = ACCENTS[t.accent] || (isHex(t.accent) ? [t.accent, shade(t.accent)] : ACCENTS.system), r = document.documentElement.style
   document.body.classList.toggle('dark', !!t.dark)
-  document.body.dataset.bg = t.bg || 'login'
+  document.body.dataset.bg = t.bg || 'system'
   r.setProperty('--accent', a[0]); r.setProperty('--accent2', a[1])
   const [R, G, B] = [1, 3, 5].map(i => parseInt(a[0].slice(i, i + 2), 16)); r.setProperty('--accentbg', `rgba(${R},${G},${B},.13)`); r.setProperty('--accentglow', `rgba(${R},${G},${B},${t.dark ? .30 : .16})`); r.setProperty('--accentglow2', `rgba(${R},${G},${B},${t.dark ? .20 : .10})`)
   if (typeof W !== 'undefined' && document.querySelector('.w')) {} // Widgets nutzen die Variablen direkt

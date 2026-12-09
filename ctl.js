@@ -11,7 +11,7 @@ const { SOCK } = require('./ctl-path')
 const SECTIONS = { system: 'info', wlan: 'wifi', bluetooth: 'bt', ton: 'sound', bildschirm: 'display', design: 'design',
   uhrzeit: 'clock', datum: 'clock', konto: 'account', updates: 'update', update: 'update', info: 'about', ueber: 'about' }
 const WINDOWS = { einstellungen: 'settings', dateien: 'files', speicher: 'storage', apps: 'apps' }
-const ACCENTS = ['ton', 'rot', 'pink', 'gelb', 'gruen', 'tuerkis', 'himmel', 'blau', 'lila', 'grau']
+const ACCENTS = ['system', 'ton', 'rot', 'pink', 'gelb', 'gruen', 'tuerkis', 'himmel', 'blau', 'lila', 'grau']
 const ONLY_LINUX = 'Geht nur im echten D.I.R.K. (Linux), nicht in der Testversion.'
 
 const HELP = `dirkctl – D.I.R.K. steuern
@@ -29,6 +29,7 @@ const HELP = `dirkctl – D.I.R.K. steuern
   dirkctl fenster [liste]             offene Programmfenster
   dirkctl fenster wechseln|minimieren|schliessen <Name>
   dirkctl start                       D.I.R.K. nach vorne und Startmenue oeffnen
+  dirkctl suche                       Suche fuer Apps, Einstellungen und Claude oeffnen
   dirkctl akku                        Akkustand
   dirkctl benachrichtigung <Text>     kurze Meldung oben rechts
   dirkctl app liste [Suchwort]        installierte Programme
@@ -52,6 +53,8 @@ const HELP = `dirkctl – D.I.R.K. steuern
   dirkctl ausschneiden [3|5|10]       Bildschirmausschnitt waehlen (Zahl = Sekunden warten)
   dirkctl teilen                      Fenster Bildschirm teilen oeffnen (starten tut der Nutzer)
   dirkctl teilen stopp                Bildschirm teilen sofort beenden
+  dirkctl leiste                      was oben angeheftet ist
+  dirkctl leiste anheften|loesen <Name>   App oben anheften oder loesen
   dirkctl anpassen liste              alles, was man am Aussehen einstellen kann
   dirkctl anpassen <Einstellung> <Wert>   z. B. dirkctl anpassen ecken rund
   dirkctl anpassen zuruecksetzen      Aussehen auf Standard
@@ -82,7 +85,7 @@ const LOOK = {
   glas: { hilfe: 'an oder aus: Karten leicht durchsichtig', werte: ['an', 'aus'] },
   animationen: { hilfe: 'an oder aus', werte: ['an', 'aus'] },
   sekunden: { hilfe: 'an oder aus: Uhr oben mit Sekunden', werte: ['an', 'aus'] },
-  datum: { hilfe: 'an oder aus: Datum oben in der Leiste', werte: ['an', 'aus'] },
+  datum: { hilfe: 'an oder aus: Datum oben in der Leiste (Standard aus)', werte: ['an', 'aus'] },
   claudeleiste: { hilfe: 'an oder aus: Eingabefeld fuer Claude unten', werte: ['an', 'aus'] },
   raster: { hilfe: 'kompakt, normal oder gross: Groesse der Widget-Plaetze', werte: ['kompakt', 'normal', 'gross'] },
   abdunkeln: { hilfe: 'eigenes Hintergrundbild abdunkeln, 0 bis 80 Prozent', zahl: [0, 80] },
@@ -204,11 +207,12 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, se
         break
       }
 
+      case 'suche': case 'suchen': { const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus() } ui({ palette: true }); return 'Suche ist offen.' }
       case 'start': { const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus() } ui({ start: true }); return 'Startmenue ist offen.' }
       case 'desktop': { const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus() } return 'D.I.R.K. ist vorne.' }
 
       case 'akku': {
-        const b = api.battery(); if (b.unsupported) return ONLY_LINUX
+        const b = await api.battery(); if (b.unsupported) return ONLY_LINUX
         if (b.none) return 'Kein Akku gefunden.'
         return 'Akku: ' + b.level + ' %' + ({ Charging: ', laedt', Full: ', voll', Discharging: '' }[b.status] || '')
       }
@@ -341,6 +345,28 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, se
         const st = share ? share.status() : { on: false }
         ui({ open: 'share' })
         return st.on ? `Bildschirm wird gerade geteilt (${st.viewers.length} Zuschauer). Beenden: dirkctl teilen stopp` : 'Das Fenster Bildschirm teilen ist offen. Starten klickt der Nutzer selbst.'
+      }
+      case 'leiste': case 'dock': {
+        const SYS = { dateien: 'files', einstellungen: 'settings', speicher: 'storage', apps: 'apps', downloads: 'downloads', ausschneiden: 'snip', 'bildschirm teilen': 'share', teilen: 'share' }
+        const look = { ...(getCfg().look || {}) }
+        const list = look.dock || [{ t: 'sys', k: 'files' }, { t: 'sys', k: 'downloads' }, { t: 'sys', k: 'snip' }, { t: 'claude' }]
+        const nm = e => e.t === 'app' ? e.name : e.t === 'claude' ? 'Claude' : Object.keys(SYS).find(k => SYS[k] === e.k) || e.k
+        const key = e => e.t === 'app' ? 'app:' + e.id : e.t === 'sys' ? 'sys:' + e.k : e.t === 'dir' ? 'dir:' + e.path : e.t === 'web' ? 'web:' + e.url : 'claude'
+        if (!s || s === 'liste') return 'Oben angeheftet: ' + (list.map(nm).join(', ') || 'nichts')
+        const q = arg.toLowerCase().trim(); if (!q) return 'Name fehlt: dirkctl leiste ' + s + ' <Name>'
+        let e = q === 'claude' ? { t: 'claude' } : SYS[q] ? { t: 'sys', k: SYS[q] } : null
+        if (!e) { const apps = await listApps(); const a = apps.find(x => x.name.toLowerCase() === q) || apps.find(x => x.name.toLowerCase().includes(q)); if (a) e = { t: 'app', id: a.id, name: a.name } }
+        if (s === 'loesen' || s === 'lösen' || s === 'weg') {
+          const n = list.filter(x => !(e ? key(x) === key(e) : nm(x).toLowerCase() === q))
+          if (n.length === list.length) return 'Ist nicht angeheftet.'
+          look.dock = n; setCfg({ look }); ui({ look: true }); return 'Geloest.'
+        }
+        if (s === 'anheften' || s === 'pin') {
+          if (!e) return 'App nicht gefunden. Siehe: dirkctl app liste'
+          if (list.some(x => key(x) === key(e))) return 'Ist schon angeheftet.'
+          look.dock = [...list, e].slice(0, 14); setCfg({ look }); ui({ look: true }); return nm(e) + ' ist oben angeheftet.'
+        }
+        return 'Moeglich: dirkctl leiste, leiste anheften <Name>, leiste loesen <Name>'
       }
       case 'anpassen': case 'aussehen': {
         const look = { ...(getCfg().look || {}) }

@@ -1,6 +1,6 @@
 {
   "name": "dirk-os",
-  "version": "1.7.0",
+  "version": "1.9.0",
   "description": "D.I.R.K. - eigenes System fuer den PC",
   "main": "main.js",
   "productName": "D.I.R.K.",

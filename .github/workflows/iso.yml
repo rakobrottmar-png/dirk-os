@@ -26,3 +26,25 @@ jobs:
           path: out/*.iso
           retention-days: 14
           compression-level: 0
+  update:
+    # Update-Paket fuer installierte PCs: nur die fertigen Dateien, ins oeffentliche Repo dirk-os-updates
+    runs-on: ubuntu-latest
+    if: startsWith(github.ref, 'refs/tags/v')
+    steps:
+      - uses: actions/checkout@v5
+      - name: Paket bauen
+        run: |
+          VER="${GITHUB_REF_NAME#v}"
+          PKG=$(node -p "require('./package.json').version")
+          [ "$VER" = "$PKG" ] || { echo "Tag $VER passt nicht zu package.json $PKG"; exit 1; }
+          tar -czf dirk-os-app.tar.gz main.js preload.js package.json system.js ctl.js ctl-path.js downloads.js share.js updater.js renderer linux bin
+          SHA=$(sha256sum dirk-os-app.tar.gz | cut -d' ' -f1); SIZE=$(stat -c %s dirk-os-app.tar.gz)
+          NOTES=$(git tag -l --format='%(contents:subject)' "$GITHUB_REF_NAME")
+          node -e "require('fs').writeFileSync('latest.json', JSON.stringify({version:'$VER',file:'dirk-os-app.tar.gz',sha256:'$SHA',size:$SIZE,notes:process.argv[1]||''},null,2))" "$NOTES"
+          cat latest.json
+      - name: Im Update-Repo veroeffentlichen
+        env:
+          GH_TOKEN: ${{ secrets.DIRK_UPDATES_TOKEN }}
+        run: |
+          [ -n "$GH_TOKEN" ] || { echo "Schluessel DIRK_UPDATES_TOKEN fehlt (Einstellungen > Secrets). Update wird uebersprungen."; exit 0; }
+          gh release create "$GITHUB_REF_NAME" dirk-os-app.tar.gz latest.json --repo rakobrottmar-png/dirk-os-updates --title "D.I.R.K. ${GITHUB_REF_NAME#v}" --notes-file <(jq -r .notes latest.json)

@@ -72,3 +72,13 @@ rsync
 # 1.7: Datenschutz (Firewall, Sicherheitsupdates), xset fuer die Bildschirmsperre
 ufw
 unattended-upgrades
+# 1.9: Grafik (Erkennung, Video-Beschleunigung) und mehr WLAN-Karten
+nvidia-detect
+mesa-va-drivers
+intel-media-va-driver
+vainfo
+firmware-atheros
+firmware-brcm80211
+iw
+rfkill
+wireless-regdb

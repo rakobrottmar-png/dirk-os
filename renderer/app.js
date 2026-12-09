@@ -2,7 +2,7 @@ const $ = s => document.querySelector(s), $$ = s => [...document.querySelectorAl
 const esc = escH
 let cfg, busy = false, cur = null
 const ORDER = ['uhr', 'briefing', 'geld', 'gruendung', 'habits', 'pipeline', 'apps', 'wetter', 'schritte', 'fokus', 'notiz', 'training', 'vault']
-const DEF = ['uhr', 'briefing', 'geld', 'habits', 'pipeline', 'gruendung', 'apps', 'wetter', 'schritte', 'fokus']
+const DEF = ['uhr', 'schritte', 'musik', 'gruendung', 'wetter']
 
 function toast (t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 2400) }
 
@@ -108,7 +108,7 @@ $('#wBtn').onclick = e => { e.stopPropagation(); $('#powerMenu').hidden = true; 
 // Bearbeiten wie beim iPhone: Widgets wackeln, lassen sich ueberall greifen, entfernen und in der Groesse aendern
 function editMode (on) {
   editing = on; document.body.classList.toggle('wedit', on)
-  $('#arrange').innerHTML = on ? icon('check', 15) + 'Fertig' : icon('layout', 15) + 'Bearbeiten'
+  $('#arrange').innerHTML = on ? icon('check', 15) + 'Fertig' : icon('layout', 16); $('#arrange').title = on ? 'Fertig' : 'Widgets bearbeiten'
 }
 $('#arrange').onclick = () => editMode(!editing)
 addEventListener('keydown', e => { if (e.key === 'Escape' && editing) editMode(false) })
@@ -250,11 +250,14 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(rel
 
 ;(async () => {
   ['#bootMark', '#barMark'].forEach(s => $(s).innerHTML = MARK)
-  $('#wBtn').innerHTML = icon('grid', 15) + 'Widgets'; editMode(false)
-  $('#palBtn').innerHTML = icon('search', 15) + 'Suchen <kbd>Strg K</kbd>'; $('#palIcon').innerHTML = icon('search', 18)
+  $('#wBtn').innerHTML = icon('grid', 16); editMode(false)
+  $('#palBtn').innerHTML = icon('search', 16); $('#palBtn').title = 'Suchen (Strg+K)'; $('#palIcon').innerHTML = icon('search', 18)
   $('#powerBtn').innerHTML = icon('power', 17); $('#send').innerHTML = icon('up', 17)
   $('#fresh').innerHTML = icon('plus', 17); $('#closeChat').innerHTML = icon('x', 16)
   cfg = await window.os.cfg()
+  // 1.8: einmal aufraeumen, alte Auswahl bleibt in widgetsVorher gespeichert
+  if (!cfg.look19) { const t = { ...(cfg.theme || {}) }; if (!t.accent || t.accent === 'ton') t.accent = 'system'; if (!t.bg || t.bg === 'login' || t.bg === 'dots') t.bg = 'system'; cfg = await window.os.setCfg({ look19: true, theme: t, themeVorher: cfg.theme || null }) }
+  if (!cfg.clean18) cfg = await window.os.setCfg({ clean18: true, ...(Array.isArray(cfg.widgets) && cfg.widgets.length > 6 ? { widgetsVorher: cfg.widgets, widgets: [...DEF] } : {}) })
   // warten, bis wm.js und sysapps.js auch geladen sind
   if (document.readyState === 'loading') await new Promise(r => addEventListener('DOMContentLoaded', r, { once: true }))
   applyTheme()

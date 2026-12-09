@@ -2,6 +2,9 @@
 const { app, BrowserWindow, ipcMain, shell, globalShortcut, protocol, desktopCapturer, screen, clipboard, nativeImage, session } = require('electron')
 const path = require('path'), fs = require('fs'), os = require('os')
 const { spawn } = require('child_process')
+// Grafik: Beschleunigung voll nutzen, auch wenn Chromium die Karte vorsichtshalber sperrt; Videos per Hardware (VA-API)
+app.commandLine.appendSwitch('enable-gpu-rasterization'); app.commandLine.appendSwitch('enable-zero-copy'); app.commandLine.appendSwitch('ignore-gpu-blocklist')
+if (process.platform !== 'win32') app.commandLine.appendSwitch('enable-features', 'VaapiVideoDecoder,VaapiVideoDecodeLinuxGL')
 
 const WIN = process.platform === 'win32'
 // Datenordner bleibt "D.I.R.K. OS", damit Widgets, Kunden, Gewohnheiten und das Claude-Gespraech erhalten bleiben
@@ -21,7 +24,7 @@ const saveCfg = () => { fs.mkdirSync(path.dirname(CFG_FILE), { recursive: true }
 // ---- Eigene Widgets (von Claude gebaut) ----
 // Jedes Widget ist eine kleine Seite unter dirkw://w/<id>. Sie laeuft im Rahmen mit sandbox und
 // strenger Regel: Skripte ja, aber keine fremden Skript-Dateien, kein Zugriff auf D.I.R.K. selbst.
-protocol.registerSchemesAsPrivileged([{ scheme: 'dirkw', privileges: { standard: true, secure: true } }])
+protocol.registerSchemesAsPrivileged([{ scheme: 'dirkw', privileges: { standard: true, secure: true } }, { scheme: 'dirkbg', privileges: { standard: true, secure: true } }])
 const WIDGET_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; font-src data:; connect-src https:"
 const color = (v, d) => /^(#[0-9a-f]{3,8}|rgba?\([0-9., %]+\))$/i.test(v || '') ? v : d
 function widgetDoc (w, q) {
@@ -170,6 +173,19 @@ function quick (prompt) {
 
 // ---- Apps: alle Programme wie gewohnt starten ----
 let appCache = null
+// Nur echte Programme zeigen: keine Dokumente, Ordner oder Windows-Werkzeuge (System32, Verwaltung ...)
+const JUNK = /^(x?term|uxterm|openbox|obconf|lightdm|debian|reportbug|htop|vim|nano|python|policykit|dunst|light-locker|xdg|bluetooth-adapter|uxterm|org\.freedesktop)/i
+const WIN_JUNK = /^(control panel|systemsteuerung|file explorer|datei-explorer|run|ausführen|command prompt|eingabeaufforderung|windows powershell.*|developer .*|git (cmd|bash|faqs.*|release notes)|node\.js.*|office language preferences|office-spracheinstellungen|.*privater modus|.*private window|.*driver|.*treiber|.*(reset|skinned|support|installer|legacy).*)$/i
+function isRealApp (p) {
+  if (WIN_JUNK.test(path.basename(p).replace(/\.(lnk|url)$/i, ''))) return false
+  if (/\.url$/i.test(p)) return true
+  try {
+    const t = shell.readShortcutLink(p).target || ''
+    if (!t) return true // z. B. Office: Ziel steht nicht in der Verknuepfung, ist aber eine App
+    if (/^[a-z]:\\windows\\/i.test(t)) return false
+    return /\.exe$/i.test(t)
+  } catch { return true }
+}
 function listApps () {
   if (appCache) return appCache
   const out = new Map()
@@ -178,7 +194,7 @@ function listApps () {
     const rec = (d, depth) => { let l = []; try { l = fs.readdirSync(d, { withFileTypes: true }) } catch { return }
       for (const e of l) { const p = path.join(d, e.name)
         if (e.isDirectory() && depth < 3) rec(p, depth + 1)
-        else if (/\.(lnk|url)$/i.test(e.name)) { const n = e.name.replace(/\.(lnk|url)$/i, ''); if (!/uninstall|deinstall|readme|hilfe|help|website|release notes/i.test(n) && !out.has(n.toLowerCase())) out.set(n.toLowerCase(), { name: n, id: p }) } } }
+        else if (/\.(lnk|url)$/i.test(e.name)) { const n = e.name.replace(/\.(lnk|url)$/i, ''); if (!/uninstall|deinstall|readme|hilfe|help|website|release notes|documentation/i.test(n) && !out.has(n.toLowerCase()) && isRealApp(p)) out.set(n.toLowerCase(), { name: n, id: p }) } } }
     dirs.forEach(d => rec(d, 0))
   } else {
     const dirs = ['/usr/share/applications', path.join(os.homedir(), '.local/share/applications'), '/var/lib/flatpak/exports/share/applications']
@@ -186,17 +202,22 @@ function listApps () {
       for (const f of l.filter(x => x.endsWith('.desktop'))) {
         let t = ''; try { t = fs.readFileSync(path.join(d, f), 'utf8').split(/\n\[/)[0] } catch { continue }
         const get = k => (t.match(new RegExp('^' + k + '=(.*)$', 'm')) || [])[1]
-        if (get('NoDisplay') === 'true' || get('Type') !== 'Application' || !get('Exec')) continue
+        if (get('NoDisplay') === 'true' || get('Type') !== 'Application' || !get('Exec') || JUNK.test(f) || JUNK.test(get('Name') || '')) continue
         const n = get('Name[de]') || get('Name'); if (!out.has(n.toLowerCase())) out.set(n.toLowerCase(), { name: n, id: path.join(d, f), exec: get('Exec').replace(/ ?%[a-zA-Z]/g, '') })
       } }
   }
   appCache = [...out.values()].sort((a, b) => a.name.localeCompare(b.name, 'de'))
   return appCache
 }
-function openApp (id) {
+// Spiele (und auf Wunsch jede App) auf der NVIDIA-Karte starten, wenn ihr Treiber laeuft (Laptop mit zwei Grafikkarten)
+const GAME = /steam|minecraft|prism|heroic|lutris|bedrock|mcpelauncher|blender|game|spiel/i
+function openApp (id, gpu) {
   const a = listApps().find(x => x.id === id); if (!a) return false
   if (WIN) shell.openPath(a.id)
-  else { const p = spawn(a.exec, { shell: true, detached: true, stdio: 'ignore' }); p.on('error', () => {}); p.unref() }
+  else {
+    const usePrime = (gpu || (cfg.gpuGames !== false && GAME.test(a.name + ' ' + a.exec))) && fs.existsSync('/proc/driver/nvidia') && fs.existsSync('/usr/local/bin/prime-run')
+    const p = spawn((usePrime ? 'prime-run ' : '') + a.exec, { shell: true, detached: true, stdio: 'ignore' }); p.on('error', () => {}); p.unref()
+  }
   return true
 }
 async function appIcon (id) {
@@ -251,7 +272,7 @@ ipcMain.handle('open', (e, u) => { if (/^(https?|obsidian):/.test(u)) shell.open
 ipcMain.handle('note', (e, n) => openNote(n))
 ipcMain.handle('quick', (e, p) => quick(p))
 ipcMain.handle('apps', () => listApps().map(a => ({ name: a.name, id: a.id })))
-ipcMain.handle('app:open', (e, id) => openApp(id))
+ipcMain.handle('app:open', (e, id) => openApp(id)); ipcMain.handle('sys:openGpu', (e, id) => openApp(id, true))
 ipcMain.handle('app:icon', (e, id) => appIcon(id))
 ipcMain.handle('weather', () => weather())
 function power (what) {
@@ -301,15 +322,21 @@ app.whenReady().then(() => {
     fs.writeFileSync(p, nativeImage.createFromDataURL(data).toPNG()); return { ok: true, path: p }
   })
   // eigenes Hintergrundbild: liegt als Datei im D.I.R.K.-Datenordner, nicht in der Einstellungsdatei
-  const WALL = path.join(app.getPath('userData'), 'hintergrund.txt')
-  ipcMain.handle('sys:wallGet', () => { try { return fs.readFileSync(WALL, 'utf8') } catch { return null } })
+  // 4K und groesser: das Bild liegt als echte Datei im Datenordner und kommt ueber dirkbg:// (bis 80 MB)
+  const WALL_OLD = path.join(app.getPath('userData'), 'hintergrund.txt'), WALL = path.join(app.getPath('userData'), 'hintergrund.bin'), WALL_TYPE = WALL + '.typ'
+  try { const old = fs.readFileSync(WALL_OLD, 'utf8'), m = old.match(/^data:(image\/(png|jpeg|webp));base64,/); if (m) { fs.writeFileSync(WALL, Buffer.from(old.slice(m[0].length), 'base64')); fs.writeFileSync(WALL_TYPE, m[1]) } fs.unlinkSync(WALL_OLD) } catch {}
+  protocol.handle('dirkbg', () => { try { return new Response(fs.readFileSync(WALL), { headers: { 'content-type': fs.readFileSync(WALL_TYPE, 'utf8') } }) } catch { return new Response('', { status: 404 }) } })
+  ipcMain.handle('sys:wallGet', () => { try { return 'dirkbg://bild/hintergrund?v=' + Math.round(fs.statSync(WALL).mtimeMs) } catch { return null } })
   ipcMain.handle('sys:wallSet', (e, data) => {
-    if (data === null) { try { fs.unlinkSync(WALL) } catch {} return true }
-    if (!IMG.test(data || '') || data.length > 16e6) return false
-    fs.writeFileSync(WALL, data); return true
+    if (data === null) { try { fs.unlinkSync(WALL); fs.unlinkSync(WALL_TYPE) } catch {} return true }
+    const m = /^data:(image\/(png|jpeg|webp));base64,/.exec(data || ''); if (!m || data.length > 110e6) return false
+    fs.writeFileSync(WALL, Buffer.from(data.slice(m[0].length), 'base64')); fs.writeFileSync(WALL_TYPE, m[1]); return true
   })
   // Bildschirm teilen (siehe share.js). Bildschirm-Aufnahme fuer WebRTC nur, solange Teilen an ist.
   const sh = require('./share')({ send })
+  // Updates fuer D.I.R.K. selbst (siehe updater.js)
+  const up = require('./updater')({ send })
+  ipcMain.handle('sys:updCheck', () => up.check().then(c => { delete c.m; return c })); ipcMain.handle('sys:updInstall', () => up.install()); ipcMain.handle('sys:updUndo', () => up.undo()); ipcMain.handle('sys:updState', () => up.state()); ipcMain.handle('sys:updRestart', () => up.restart())
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     if (!sh.status().on || req.frame !== win.webContents.mainFrame) return cb({})
     desktopCapturer.getSources({ types: ['screen'] }).then(s => cb(s[0] ? { video: s[0] } : {}), () => cb({}))
