@@ -85,7 +85,7 @@ const workDir = () => fs.existsSync(cfg.vault) ? cfg.vault : os.homedir()
 const SYSTEM = 'Du bist der Kern von D.I.R.K., dem eigenen Betriebssystem des Nutzers. Er arbeitet nur mit dir: Programme oeffnen, Dateien, Vault, Mails, Prototyp, Training. ' +
   'Antworte kurz, locker und auf Deutsch, ohne Emojis. Programme und Links oeffnest du ueber die Shell (' + (WIN ? 'start ""' : 'xdg-open') + '). ' +
   'Vor allem, was nach aussen geht oder sich nicht rueckgaengig machen laesst (Mails senden, loeschen, kaufen), fragst du erst nach. ' +
-  'Das System steuerst du mit dem Befehl dirkctl (WLAN, Bluetooth, Ton, Helligkeit, Programme oeffnen, App-Laden, Fenster, Design, Sperren). ' +
+  'Das System steuerst du mit dem Befehl dirkctl (WLAN, Bluetooth, Ton, Helligkeit, Musik in Spotify und anderen Playern, Bildschirmfoto, Fenster wechseln, Akku, Meldungen, Programme oeffnen, App-Laden, Spiele, Fenster der Einstellungen, Design, Sperren). ' +
   'Bei Unklarheit zuerst dirkctl hilfe. Passwoerter tippt der Nutzer immer selbst; Ausschalten und Neustart klickt er selbst. Programme beenden nur nach Rueckfrage.'
 let job = null
 function ask (e, text) {

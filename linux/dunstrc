@@ -1,0 +1,39 @@
+# D.I.R.K.: Benachrichtigungen im D.I.R.K.-Stil (dunkel, Ton-Orange)
+[global]
+    monitor = 0
+    follow = mouse
+    origin = top-right
+    offset = 18x70
+    width = 360
+    notification_limit = 4
+    frame_width = 1
+    frame_color = "#3a3935"
+    separator_height = 1
+    separator_color = frame
+    padding = 14
+    horizontal_padding = 16
+    corner_radius = 14
+    font = Inter 11
+    markup = full
+    format = "<b>%s</b>\n%b"
+    alignment = left
+    icon_position = left
+    max_icon_size = 40
+    show_age_threshold = 60
+    idle_threshold = 120
+    mouse_left_click = do_action, close_current
+    mouse_right_click = close_all
+[urgency_low]
+    background = "#262523"
+    foreground = "#f1efe7"
+    timeout = 5
+[urgency_normal]
+    background = "#262523"
+    foreground = "#f1efe7"
+    highlight = "#d97757"
+    timeout = 8
+[urgency_critical]
+    background = "#262523"
+    foreground = "#f1efe7"
+    frame_color = "#d97757"
+    timeout = 0

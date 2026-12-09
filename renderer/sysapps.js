@@ -10,7 +10,7 @@ const APPS = {
   settings: { title: 'Einstellungen', icon: 'gear', w: 980, h: 660,
     mount (root, arg) {
       const S = [['info', 'System', 'cpu'], ['wifi', 'WLAN', 'wifi'], ['bt', 'Bluetooth', 'bt'], ['sound', 'Ton', 'vol'], ['display', 'Bildschirm', 'monitor'],
-        ['design', 'Design', 'brush'], ['clock', 'Datum und Uhrzeit', 'clockS'], ['account', 'Konto', 'user'], ['update', 'Updates', 'refresh'], ['about', 'Über D.I.R.K.', 'info']]
+        ['design', 'Design', 'brush'], ['clock', 'Datum und Uhrzeit', 'clockS'], ['account', 'Konto', 'user'], ['backup', 'Sicherung', 'shield2'], ['update', 'Updates', 'refresh'], ['about', 'Über D.I.R.K.', 'info']]
       root.innerHTML = `<div class="split"><nav class="side"><input class="field sfind" placeholder="Einstellung suchen"><div class="nav"></div></nav><section class="pane"></section></div>`
       const nav = root.querySelector('.nav'), pane = root.querySelector('.pane')
       let cur = arg || 'info', timer = null
@@ -141,11 +141,30 @@ const APPS = {
             <p class="muted small">Es öffnet sich ein Fenster. Dort gibst du dein Passwort selbst ein und bestätigst.</p>`
           const b = pane.querySelector('[data-u]'); if (b) b.onclick = () => sys('sys:updateNow')
         },
+        async backup () {
+          // Sicherung des Vaults auf einen USB-Stick oder eine externe Festplatte
+          const ds = await sys('sys:drives'), i = await sys('sys:info')
+          const ext = ds.filter(d => i.test ? !/^C:/i.test(d.path) : /^\/(media|run\/media|mnt)\//.test(d.path))
+          pane.innerHTML = H('Sicherung', 'Kopiert deinen ganzen Vault auf ein externes Laufwerk. Deine Notizen bleiben dabei unverändert.') +
+            `<div class="card2"><div class="rowc" style="border:0;padding:0"><span>${icon('vault', 18)}<b>Vault</b></span><span class="muted small">${escH(cfg.vault)}</span></div></div>
+            <h4 class="h4">Wohin?</h4><div class="list">${ext.map(d => `<div class="li"><span class="sig">${icon('disk', 17)}</span><div><b>${escH(d.name)}</b><small>${fmtB(d.free)} frei von ${fmtB(d.total)} · ${escH(d.path)}</small></div><button class="btn sm" data-t="${escH(d.path)}">Jetzt sichern</button></div>`).join('') ||
+              '<div class="muted">Kein externes Laufwerk gefunden. Steck einen USB-Stick oder eine Festplatte ein und klick auf „Neu suchen“.</div>'}</div>
+            <button class="btn ghost sm" style="margin-top:10px" data-r="1">${icon('refresh', 14)} Neu suchen</button>
+            ${i.test ? '<p class="note2" style="margin-top:14px">Wichtig vor dem Umstieg: Laufwerk D: wird beim Installieren von D.I.R.K. mit gelöscht. Sichere auf einen USB-Stick oder eine externe Festplatte.</p>' : ''}
+            <p class="muted small" style="margin-top:12px">Jede Sicherung landet in einem eigenen Ordner „D.I.R.K. Sicherung“ mit Datum. Alte Sicherungen werden nicht überschrieben.</p>`
+          pane.querySelector('[data-r]').onclick = () => go('backup')
+          pane.querySelectorAll('[data-t]').forEach(b => b.onclick = async () => {
+            b.disabled = true; b.innerHTML = '<span class="orb" style="width:14px;height:14px"></span> Sichere …'
+            const r = await sys('sys:backup', { target: b.dataset.t })
+            if (r.ok) { toast('Sicherung fertig'); b.textContent = 'Fertig'; b.closest('.li').querySelector('small').textContent = 'Gespeichert in: ' + r.dest }
+            else { b.disabled = false; b.textContent = 'Nochmal'; toast(r.err || 'Sicherung hat nicht geklappt') }
+          })
+        },
         async about () {
           const i = await sys('sys:info')
           pane.innerHTML = `<div style="text-align:center;padding:30px 0"><span class="mark" style="width:72px;height:72px">${MARK}</span><h1 class="serif" style="font-size:44px;margin:14px 0 4px">D.I.R.K.</h1><div class="muted">Version ${escH(i.version)} · ${escH(i.base)}</div>
             <p style="max-width:460px;margin:22px auto 0;line-height:1.6">Dein eigenes System. Claude ist eingebaut: frag einfach unten in der Leiste, und D.I.R.K. öffnet Programme, schreibt Notizen und sucht im Vault.</p>
-            <div class="muted small" style="margin-top:24px">Tasten: Strg+K Suchen · Strg+E Dateien · Strg+I Einstellungen · Strg+Leertaste Claude</div></div>`
+            <div class="muted small" style="margin-top:24px;line-height:1.8">Tasten: Windows-Taste Startmenü · Strg+K Suchen · Strg+E Dateien · Strg+I Einstellungen · Strg+Leertaste Claude<br>Druck Bildschirmfoto · Medientasten steuern Spotify · Lautstärke- und Helligkeitstasten gehen überall</div></div>`
         }
       }
       go(cur)
@@ -268,7 +287,7 @@ const APPS = {
   // ================= Apps =================
   apps: { title: 'Apps', icon: 'grid', w: 980, h: 660,
     mount (root, arg) {
-      root.innerHTML = `<div class="tabs"><button data-t="inst">${icon('grid', 15)}Installiert</button><button data-t="run">${icon('cpu', 15)}Läuft gerade</button><button data-t="store">${icon('bag', 15)}App-Laden</button><button data-t="games">${icon('game', 15)}Spiele</button></div><section class="pane solo"></section>`
+      root.innerHTML = `<div class="tabs"><button data-t="inst">${icon('grid', 15)}Installiert</button><button data-t="run">${icon('cpu', 15)}Läuft gerade</button><button data-t="store">${icon('bag', 15)}App-Laden</button><button data-t="recommended">${icon('star', 15)}Empfohlen</button><button data-t="games">${icon('game', 15)}Spiele</button></div><section class="pane solo"></section>`
       const pane = root.querySelector('.pane'); let cur = arg || 'inst', timer = null, test = false
       sys('sys:info').then(i => test = i.test)
       const go = t => { cur = t; clearInterval(timer); root.querySelectorAll('.tabs button').forEach(b => b.classList.toggle('on', b.dataset.t === t)); T[t]() }
@@ -304,6 +323,18 @@ const APPS = {
           }
           pane.innerHTML = '<div class="think" style="height:200px"><span class="orb" style="width:22px;height:22px"></span>Lädt …</div>'
           await draw(); timer = setInterval(draw, 3000)
+        },
+        async recommended () {
+          // Die wichtigsten Apps fuer den Alltag, je ein Klick (Flathub, Bestaetigung im Fenster)
+          const R = [
+            ['Musik und Video', [['com.spotify.Client', 'Spotify', 'Musik und Podcasts.'], ['org.videolan.VLC', 'VLC', 'Spielt jedes Video und jede Musikdatei.']]],
+            ['Chatten', [['com.discordapp.Discord', 'Discord', 'Sprach- und Text-Chat mit Freunden.'], ['org.telegram.desktop', 'Telegram', 'Nachrichten am PC.'], ['org.signal.Signal', 'Signal', 'Sicher chatten, braucht Signal auf dem Handy.']]],
+            ['Arbeiten', [['org.libreoffice.LibreOffice', 'LibreOffice', 'Word, Excel und PowerPoint öffnen und schreiben.'], ['com.visualstudio.code', 'VS Code', 'Programmieren.'], ['us.zoom.Zoom', 'Zoom', 'Videokonferenzen mit Kunden.']]],
+            ['Kreativ', [['org.gimp.GIMP', 'GIMP', 'Bilder bearbeiten.'], ['com.obsproject.Studio', 'OBS Studio', 'Bildschirm aufnehmen und streamen.'], ['org.kde.kdenlive', 'Kdenlive', 'Videos schneiden (statt CapCut).'], ['org.blender.Blender', 'Blender', '3D-Modelle.']]]]
+          const r = test ? null : await sys('sys:games').catch(() => null), have = new Set((r && r.installed) || [])
+          pane.innerHTML = `<h2 class="ph2">Empfohlen</h2><p class="muted" style="margin:-6px 0 14px">Die wichtigsten Apps für jeden Tag. Ein Klick installiert, im Fenster bestätigst du.</p>` + (test ? testNote : '') +
+            R.map(([g, list]) => `<h4 class="h4">${g}</h4><div class="feat">${list.map(([id, n, d]) => `<div class="li">${appLogo(n)}<div><b>${n}</b><small>${d}</small></div>${have.has(id) ? '<span class="muted small">Installiert</span>' : `<button class="btn sm" data-i="${id}" ${test ? 'disabled' : ''}>Installieren</button>`}</div>`).join('')}</div>`).join('')
+          pane.querySelectorAll('[data-i]').forEach(b => b.onclick = async () => { await sys('sys:storeInstall', b.dataset.i); b.textContent = 'Fenster offen …'; b.disabled = true; startApps = null })
         },
         async games () {
           // Spiele auf D.I.R.K.: Launcher aus Flathub, ein Klick installiert (Bestaetigung im Fenster)

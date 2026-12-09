@@ -22,7 +22,15 @@ const HELP = `dirkctl – D.I.R.K. steuern
   dirkctl bluetooth liste|an|aus|suchen
   dirkctl bluetooth verbinden|trennen <MAC>
   dirkctl ton <0-100>|lauter|leiser|stumm
-  dirkctl hell <5-100>                Bildschirm-Helligkeit in Prozent
+  dirkctl hell <5-100>|heller|dunkler Bildschirm-Helligkeit
+  dirkctl musik                       was gerade laeuft (Spotify, Firefox, VLC ...)
+  dirkctl musik play|pause|weiter|zurueck|stop|spotify
+  dirkctl bildschirmfoto [bereich|fenster]   landet in Bilder/Bildschirmfotos
+  dirkctl fenster [liste]             offene Programmfenster
+  dirkctl fenster wechseln|minimieren|schliessen <Name>
+  dirkctl start                       D.I.R.K. nach vorne und Startmenue oeffnen
+  dirkctl akku                        Akkustand
+  dirkctl benachrichtigung <Text>     kurze Meldung oben rechts
   dirkctl app liste [Suchwort]        installierte Programme
   dirkctl app oeffnen <Name>          Programm starten
   dirkctl app suchen <Wort>           im App-Laden (Flathub) suchen
@@ -91,18 +99,69 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, po
       }
 
       case 'ton': case 'lautstaerke': {
+        const osd = a.includes('--osd')
+        if (s === 'stumm-umschalten') { const r = await api.soundSet({ mute: true }); if (r && r.unsupported) return ONLY_LINUX
+          const so = await api.sound(); if (osd) ui({ osd: { kind: 'ton', val: so.vol, muted: so.muted } }); return so.muted ? 'Ton ist stumm.' : 'Ton ist an.' }
         if (s === 'stumm' || s === 'laut') { const so = await api.sound(); if (so.unsupported) return ONLY_LINUX; if (so.error) return so.error
           if ((s === 'stumm') === !!so.muted) return s === 'stumm' ? 'Ist schon stumm.' : 'Ton ist schon an.'
           return res(await api.soundSet({ mute: true }), s === 'stumm' ? 'Ton ist stumm.' : 'Ton ist wieder an.') }
         let v = parseInt(s, 10)
         if (s === 'lauter' || s === 'leiser') { const so = await api.sound(); if (so.unsupported) return ONLY_LINUX; if (so.error) return so.error; v = so.vol + (s === 'lauter' ? 10 : -10) }
         if (!Number.isFinite(v)) return 'Zahl von 0 bis 100 angeben, z. B. dirkctl ton 40'
-        v = Math.max(0, Math.min(100, v)); return res(await api.soundSet({ vol: v }), 'Lautstaerke: ' + pct(v))
+        v = Math.max(0, Math.min(100, v)); const r = await api.soundSet({ vol: v })
+        if (osd && yes(r)) ui({ osd: { kind: 'ton', val: v } })
+        return res(r, 'Lautstaerke: ' + pct(v))
       }
 
       case 'hell': case 'helligkeit': {
-        let v = parseInt(s, 10); if (!Number.isFinite(v)) return 'Zahl von 5 bis 100 angeben, z. B. dirkctl hell 70'
-        v = Math.max(5, Math.min(100, v)); return res(await api.displaySet({ brightness: v }), 'Helligkeit: ' + pct(v))
+        let v = parseInt(s, 10)
+        if (s === 'heller' || s === 'dunkler') { const d = await api.display(); if (!d || d.brightness == null) return 'Helligkeit laesst sich hier nicht aendern.'; v = d.brightness + (s === 'heller' ? 10 : -10) }
+        if (!Number.isFinite(v)) return 'Zahl von 5 bis 100 angeben, z. B. dirkctl hell 70 (oder heller, dunkler)'
+        v = Math.max(5, Math.min(100, v)); const r = await api.displaySet({ brightness: v })
+        if (a.includes('--osd') && yes(r)) ui({ osd: { kind: 'hell', val: v } })
+        return res(r, 'Helligkeit: ' + pct(v))
+      }
+
+      case 'musik': case 'music': {
+        if (['play', 'pause', 'weiter', 'zurueck', 'stop'].includes(s)) { const r = await api.musicCtl({ do: s }); if (r && r.unsupported) return ONLY_LINUX; return yes(r) ? 'OK.' : 'Gerade spielt kein Programm Musik. Tipp: dirkctl app oeffnen Spotify' }
+        if (s === 'spotify') { const hit = listApps().find(x => /spotify/i.test(x.name)); if (hit) { openApp(hit.id); return 'Spotify startet.' }
+          return 'Spotify ist nicht installiert. In Apps > Empfohlen gibt es Spotify mit einem Klick (oder: dirkctl app installieren com.spotify.Client).' }
+        const m = await api.music(); if (m.unsupported) return ONLY_LINUX
+        if (m.missing) return 'Medien-Steuerung (playerctl) fehlt.'
+        if (m.none) return 'Gerade laeuft keine Musik.'
+        return `${m.playing ? 'Spielt' : 'Pausiert'}: ${m.artist ? m.artist + ' – ' : ''}${m.title} (${m.player})`
+      }
+
+      case 'bildschirmfoto': case 'screenshot': {
+        const r = await api.screenshot({ area: s === 'bereich', window: s === 'fenster' }); if (r.unsupported) return ONLY_LINUX
+        return r.ok ? 'Gespeichert: ' + r.file : 'Hat nicht geklappt: ' + (r.err || '')
+      }
+
+      case 'fenster': {
+        const w = await api.windows(); if (w.unsupported) return ONLY_LINUX
+        if (s === '' || s === 'liste') return (w.list || []).map(x => `${x.active ? '* ' : '  '}${x.title}  [${x.cls}]`).join('\n') || 'Keine anderen Programme offen.'
+        if (s === 'wechseln' || s === 'zu' || s === 'schliessen' || s === 'minimieren') {
+          const q = arg.toLowerCase(); if (!q) return 'Welches Fenster? z. B. dirkctl fenster wechseln firefox'
+          const hit = (w.list || []).find(x => x.cls.toLowerCase().includes(q) || x.title.toLowerCase().includes(q))
+          if (!hit) return 'Kein offenes Fenster passt zu "' + arg + '".'
+          if (s === 'schliessen') { ui({ ask: { do: 'close', id: hit.id, title: hit.title } }); return 'Der Nutzer bestaetigt das Schliessen von "' + hit.title + '" selbst.' }
+          return res(await api.windowAct({ id: hit.id, do: s === 'minimieren' ? 'min' : 'focus' }), s === 'minimieren' ? 'Minimiert.' : 'Gewechselt zu ' + hit.title + '.')
+        }
+        break
+      }
+
+      case 'start': { const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus() } ui({ start: true }); return 'Startmenue ist offen.' }
+      case 'desktop': { const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus() } return 'D.I.R.K. ist vorne.' }
+
+      case 'akku': {
+        const b = api.battery(); if (b.unsupported) return ONLY_LINUX
+        if (b.none) return 'Kein Akku gefunden.'
+        return 'Akku: ' + b.level + ' %' + ({ Charging: ', laedt', Full: ', voll', Discharging: '' }[b.status] || '')
+      }
+
+      case 'benachrichtigung': case 'erinnerung': {
+        const text = [sub, ...rest].join(' ').trim(); if (!text) return 'Was soll drinstehen?'
+        ui({ notify: text.slice(0, 200) }); return 'Gezeigt.'
       }
 
       case 'app': case 'apps': case 'programm': {

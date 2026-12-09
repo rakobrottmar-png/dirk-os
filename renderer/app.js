@@ -77,7 +77,8 @@ const CHIPS = [
   ['Was steht heute an?', 'Was steht heute an? Schau in meine offenen Punkte und meinen Plan und sag mir die 3 wichtigsten Dinge.'],
   ['Antworten von Firmen?', 'Haben Firmen auf meine Anfrage-Mails geantwortet? Schau nach und fass zusammen.'],
   ['Prototyp weiterbauen', 'Wo stehe ich beim Prototyp und was ist der naechste Schritt?'],
-  ['Neue Notiz anlegen', 'Ich will eine neue Notiz im Vault anlegen. Frag mich, worum es geht.']
+  ['Neue Notiz anlegen', 'Ich will eine neue Notiz im Vault anlegen. Frag mich, worum es geht.'],
+  ['Musik an', 'Spiel Musik: Wenn Spotify nicht offen ist, starte es, sonst druecke Play. Nutze dirkctl musik.']
 ]
 function chips () {
   $('#chips').innerHTML = CHIPS.map((c, i) => `<button class="chip" data-i="${i}">${esc(c[0])}</button>`).join('')

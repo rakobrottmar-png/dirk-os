@@ -325,6 +325,102 @@ async function store (q) {
 }
 const APPID = /^[A-Za-z0-9._-]+$/
 function storeInstall (id) { if (WIN || !APPID.test(id || '')) return false; return terminal(['sh', '-c', 'flatpak install --user flathub "$1"; echo; echo "Fertig. Enter zum Schliessen."; read x', 'x', id]) }
+// ---------- Musik: jedes Programm mit Medien-Steuerung (Spotify, Firefox, VLC, mpv) ueber playerctl/MPRIS ----------
+const artCache = new Map()
+async function artData (url) {
+  if (!/^https:\/\//.test(url || '')) return ''
+  if (artCache.has(url)) return artCache.get(url)
+  try {
+    const r = await fetch(url, { signal: AbortSignal.timeout(5000) })
+    const type = r.headers.get('content-type') || 'image/jpeg'
+    if (!r.ok || !/^image\//.test(type)) return ''
+    const buf = Buffer.from(await r.arrayBuffer()); if (buf.length > 2e6) return ''
+    const d = 'data:' + type + ';base64,' + buf.toString('base64')
+    if (artCache.size > 30) artCache.clear()
+    artCache.set(url, d); return d
+  } catch { return '' }
+}
+async function music () {
+  if (WIN) return nope
+  const r = await run('playerctl', ['metadata', '--format', '{{status}}\t{{playerName}}\t{{artist}}\t{{title}}\t{{mpris:artUrl}}\t{{position}}\t{{mpris:length}}'], 3000)
+  if (/ENOENT/.test(r.err)) return { none: true, missing: true }
+  const line = r.out.split('\n').find(l => l.trim())
+  if (!r.ok || !line) return { none: true }
+  const [status, player, artist, title, art, pos, len] = line.split('\t')
+  return { playing: status === 'Playing', status, player, artist, title, art: await artData(art), pos: (+pos || 0) / 1e6, len: (+len || 0) / 1e6 }
+}
+async function musicCtl (o) {
+  if (WIN) return nope
+  const c = { play: 'play-pause', pause: 'pause', weiter: 'next', zurueck: 'previous', stop: 'stop' }[o && o.do]
+  if (!c) return { ok: false }
+  return run('playerctl', [c], 3000)
+}
+
+// ---------- Fenster anderer Programme (Firefox, Spotify ...) fuer die Taskleiste ----------
+const WID = /^0x[0-9a-f]{1,10}$/i
+async function windows () {
+  if (WIN) return nope
+  const r = await run('wmctrl', ['-lpx'], 3000)
+  if (!r.ok) return { list: [], missing: /ENOENT/.test(r.err) }
+  const act = (await run('xdotool', ['getactivewindow'], 2000)).out.trim()
+  const list = []
+  for (const l of r.out.split('\n')) {
+    // Fenster-ID, Arbeitsflaeche, Prozess, Klasse, Rechner, Titel
+    const m = l.match(/^(0x[0-9a-f]+)\s+(-?\d+)\s+(\d+)\s+(\S+)\s+\S+\s*(.*)$/i); if (!m) continue
+    if (m[2] === '-1' || +m[3] === process.pid) continue // Leisten und D.I.R.K. selbst
+    list.push({ id: m[1], pid: +m[3], cls: m[4].split('.').pop(), title: m[5] || m[4].split('.').pop(), active: act !== '' && parseInt(m[1], 16) === +act })
+  }
+  return { list }
+}
+async function windowAct (o) {
+  if (WIN) return nope
+  if (!o || !WID.test(o.id || '')) return { ok: false }
+  if (o.do === 'focus') return run('wmctrl', ['-ia', o.id])
+  if (o.do === 'close') return run('wmctrl', ['-ic', o.id])
+  if (o.do === 'min') return run('xdotool', ['windowminimize', String(parseInt(o.id, 16))])
+  return { ok: false }
+}
+
+// ---------- Bildschirmfoto ----------
+const stamp = () => { const d = new Date(), p = n => String(n).padStart(2, '0'); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}` }
+async function screenshot (o = {}) {
+  if (WIN) return nope
+  const dir = path.join(os.homedir(), 'Bilder', 'Bildschirmfotos'); fs.mkdirSync(dir, { recursive: true })
+  const file = path.join(dir, 'Bildschirmfoto_' + stamp() + '.png')
+  const args = o.area ? ['-s', '-f', file] : o.window ? ['-u', file] : [file]
+  const r = await run('scrot', args, o.area ? 60000 : 8000)
+  if (!r.ok) return { ok: false, err: /ENOENT/.test(r.err) ? 'Programm scrot fehlt.' : r.err }
+  run('notify-send', ['-a', 'D.I.R.K.', 'Bildschirmfoto gespeichert', path.basename(file)])
+  return { ok: true, file }
+}
+
+// ---------- Akku ----------
+function battery () {
+  if (WIN) return nope
+  try {
+    const b = fs.readdirSync('/sys/class/power_supply').find(x => /^BAT/.test(x)); if (!b) return { none: true }
+    const rd = f => { try { return fs.readFileSync(path.join('/sys/class/power_supply', b, f), 'utf8').trim() } catch { return '' } }
+    return { level: +rd('capacity') || 0, status: rd('status') }
+  } catch { return { none: true } }
+}
+
+// ---------- Sicherung: Vault auf ein Laufwerk kopieren (z. B. USB-Stick) ----------
+async function backup (o, vault) {
+  const target = o && o.target
+  const ds = await drives()
+  const d = ds.find(x => x.path === target)
+  if (!d) return { ok: false, err: 'Dieses Laufwerk gibt es nicht.' }
+  const sys = WIN ? (process.env.SystemDrive || 'C:') + '\\' : '/'
+  if (path.resolve(d.path) === path.resolve(sys) || (!WIN && !/^\/(media|run\/media|mnt)\//.test(d.path))) return { ok: false, err: 'Bitte ein externes Laufwerk wählen (USB-Stick oder Festplatte), nicht das System.' }
+  if (!fs.existsSync(vault)) return { ok: false, err: 'Vault-Ordner nicht gefunden.' }
+  const dest = path.join(d.path, 'D.I.R.K. Sicherung', path.basename(vault) + ' ' + stamp())
+  let n = 0
+  try {
+    await fsp.cp(vault, dest, { recursive: true, errorOnExist: false, force: false, filter: s => { const b = path.basename(s); if (b === '.git' || b === '.trash' || b === 'node_modules') return false; n++; return true } })
+  } catch (e) { return { ok: false, err: e.message, dest } }
+  return { ok: true, dest, n }
+}
+
 // ---------- Spiele ----------
 // Welche Spiele-Apps schon da sind und ob eine NVIDIA-Grafikkarte ihren Treiber hat
 async function games () {
@@ -379,7 +475,9 @@ module.exports = function register (getCfg) {
   h('sys:procs', procs); h('sys:kill', kill)
   h('sys:store', store); h('sys:storeInstall', storeInstall); h('sys:uninstall', uninstall)
   h('sys:games', games); h('sys:gpuDriver', gpuDriver); h('sys:xcloud', xcloud)
+  h('sys:music', music); h('sys:musicCtl', musicCtl); h('sys:windows', windows); h('sys:windowAct', windowAct)
+  h('sys:screenshot', screenshot); h('sys:battery', battery); h('sys:backup', o => backup(o, getCfg().vault))
   // Dieselben Funktionen fuer dirkctl (Claude steuert das System), siehe ctl.js
-  const api = { info, wifi, wifiSet, bt, btSet, sound, soundSet, display, displaySet, procs, kill, store, storeInstall, games, gpuDriver, xcloud, drives, storage: () => storage(getCfg().vault) }
+  const api = { info, wifi, wifiSet, bt, btSet, sound, soundSet, display, displaySet, procs, kill, store, storeInstall, games, gpuDriver, xcloud, music, musicCtl, windows, windowAct, screenshot, battery, drives, storage: () => storage(getCfg().vault) }
   return { linuxIcon, api }
 }

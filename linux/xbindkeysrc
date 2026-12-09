@@ -1,0 +1,28 @@
+# D.I.R.K.: Tasten, die immer gehen, auch wenn ein anderes Programm vorne ist
+# Lautstaerke
+"dirkctl ton lauter --osd"
+  XF86AudioRaiseVolume
+"dirkctl ton leiser --osd"
+  XF86AudioLowerVolume
+"dirkctl ton stumm-umschalten --osd"
+  XF86AudioMute
+# Helligkeit
+"dirkctl hell heller --osd"
+  XF86MonBrightnessUp
+"dirkctl hell dunkler --osd"
+  XF86MonBrightnessDown
+# Musik (Spotify, Firefox, VLC ...)
+"dirkctl musik play"
+  XF86AudioPlay
+"dirkctl musik weiter"
+  XF86AudioNext
+"dirkctl musik zurueck"
+  XF86AudioPrev
+"dirkctl musik stop"
+  XF86AudioStop
+# Bildschirmfoto
+"dirkctl bildschirmfoto"
+  Print
+# Windows-Taste: D.I.R.K. nach vorne und Startmenue
+"dirkctl start"
+  Super_L
