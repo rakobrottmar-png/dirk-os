@@ -3,15 +3,15 @@
 set -e
 # Name des Systems
 cat > /etc/os-release <<OS
-PRETTY_NAME="D.I.R.K. 1.3"
+PRETTY_NAME="D.I.R.K. 1.7"
 NAME="D.I.R.K."
-VERSION_ID="1.3"
-VERSION="1.3"
+VERSION_ID="1.7"
+VERSION="1.7"
 ID=dirk
 ID_LIKE=debian
 HOME_URL="https://github.com/rakobrottmar-png"
 OS
-echo "D.I.R.K. 1.3 \n \l" > /etc/issue
+echo "D.I.R.K. 1.7 \n \l" > /etc/issue
 echo dirk > /etc/hostname
 # Deutsch als Sprache und Tastatur
 sed -i 's/^# *de_DE.UTF-8/de_DE.UTF-8/' /etc/locale.gen && locale-gen
@@ -41,4 +41,25 @@ flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.f
 # Profilbild auf dem Anmeldebildschirm fuer neue Benutzer
 cp /usr/share/dirk/avatar.png /etc/skel/.face
 # Benutzer duerfen die Bildschirmhelligkeit aendern (Gruppe video)
+# Datenschutz: Firewall ab Werk an. Von aussen kommt nichts rein, ausser aus dem eigenen WLAN
+# auf die Ports von D.I.R.K. (4780 Blick/Glow-Up-Abgleich, 4781 Bildschirm teilen; beide laufen nur, wenn eingeschaltet)
+mkdir -p /etc/systemd/system/multi-user.target.wants
+cat > /etc/systemd/system/dirk-firewall.service <<'FW'
+[Unit]
+Description=D.I.R.K. Firewall einrichten (einmal)
+After=network-pre.target
+ConditionPathExists=!/var/lib/dirk/firewall-done
+[Service]
+Type=oneshot
+ExecStart=/bin/sh -c 'ufw default deny incoming && ufw default allow outgoing && for n in 192.168.0.0/16 10.0.0.0/8 172.16.0.0/12; do ufw allow from $$n to any port 4780,4781 proto tcp; done && ufw --force enable && mkdir -p /var/lib/dirk && touch /var/lib/dirk/firewall-done'
+[Install]
+WantedBy=multi-user.target
+FW
+ln -sf /etc/systemd/system/dirk-firewall.service /etc/systemd/system/multi-user.target.wants/dirk-firewall.service
+systemctl enable ufw || true
+# Sicherheitsupdates automatisch (nur Debian-Sicherheitsupdates, nichts anderes)
+cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
+APT::Periodic::Update-Package-Lists "1";
+APT::Periodic::Unattended-Upgrade "1";
+APT
 sed -i 's/^#\?EXTRA_GROUPS=.*/EXTRA_GROUPS="audio video bluetooth plugdev netdev"/; s/^#\?ADD_EXTRA_GROUPS=.*/ADD_EXTRA_GROUPS=1/' /etc/adduser.conf

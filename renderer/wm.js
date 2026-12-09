@@ -105,7 +105,7 @@ async function startMenu (show) {
 async function smDraw () {
   const q = $('#smIn').value.trim().toLowerCase()
   if (!startApps) startApps = await window.os.apps()
-  const pinned = [['files', 'Dateien'], ['settings', 'Einstellungen'], ['storage', 'Speicher'], ['apps', 'Apps'], ['claude', 'Claude']]
+  const pinned = ((cfg.look && cfg.look.pins) || ['files', 'settings', 'apps', 'downloads', 'snip', 'share', 'storage', 'claude']).map(k => [k, k === 'claude' ? 'Claude' : APPS[k] && APPS[k].title]).filter(x => x[1])
   $('#smPin').innerHTML = q ? '' : pinned.map(([k, n]) => `<button class="sa" data-sys="${k}"><span class="si">${icon(k === 'claude' ? 'spark' : APPS[k].icon, 22)}</span><span>${n}</span></button>`).join('')
   $('#smPinH').hidden = !!q
   const list = startApps.filter(a => !q || a.name.toLowerCase().includes(q))

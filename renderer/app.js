@@ -6,71 +6,113 @@ const DEF = ['uhr', 'briefing', 'geld', 'habits', 'pipeline', 'gruendung', 'apps
 
 function toast (t) { const el = $('#toast'); el.textContent = t; el.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => el.hidden = true, 2400) }
 
-// ---------- Widgets ----------
-function shelfLayout (ids) {
-  const desk = $('#desk'), Wd = desk.clientWidth, gap = 18, out = {}, rows = [[]]
-  let x = 0
-  for (const id of ids) { const w = W[id].w; if (x && x + w > Wd - gap * 2) { rows.push([]); x = 0 } rows[rows.length - 1].push(id); x += w + gap }
-  let y = 22
-  for (const r of rows) {
-    const width = r.reduce((s, id) => s + W[id].w, 0) + gap * (r.length - 1)
-    let cx = Math.max(gap, (Wd - width) / 2)
-    for (const id of r) { out[id] = { x: Math.round(cx), y }; cx += W[id].w + gap }
-    y += Math.max(...r.map(id => W[id].h)) + gap
-  }
-  return out
+// ---------- Widgets: festes Raster wie beim iPhone ----------
+// Jedes Widget belegt ganze Plaetze (Spalten x Reihen). Gespeichert wird nur die Reihenfolge (cfg.widgets)
+// und auf Wunsch die Groesse (cfg.sizes). Das Raster fuellt Luecken selbst auf, so ueberlappt nie etwas.
+const GRID = { col: 196, row: 100, gap: 18 }
+const SIZES = { klein: [1, 2], mittel: [2, 2], hoch: [2, 3], gross: [2, 4], breit: [3, 2], riesig: [3, 4] }
+const SIZE_NAMES = { klein: 'Klein', mittel: 'Mittel', hoch: 'Hoch', gross: 'Groß', breit: 'Breit', riesig: 'Riesig' }
+let editing = false
+function span (id) {
+  const d = W[id], s = (cfg.sizes || {})[id]
+  if (s && SIZES[s]) return SIZES[s]
+  if (d.span) return d.span
+  const c = d.w >= 560 ? 3 : d.w <= 200 ? 1 : 2
+  const r = Math.min(4, Math.max(2, Math.ceil((d.h + GRID.gap) / (GRID.row + GRID.gap) - 0.15)))
+  return [c, r]
 }
-const visible = () => (cfg.widgets || DEF).filter(id => W[id])
+const allIds = () => [...ORDER, ...Object.keys(W).filter(id => W[id].custom)]
+const visible = () => { if (typeof syncCustom === 'function') syncCustom(); return (cfg.widgets || DEF).filter(id => W[id]) }
 function drawDesk (animate) {
   const desk = $('#desk'); desk.innerHTML = ''
-  const lay = { ...shelfLayout(visible()), ...(cfg.layout || {}) }
+  const g = document.createElement('div'); g.id = 'grid'; desk.appendChild(g)
   visible().forEach((id, i) => {
-    const d = W[id]; if (!d) return
+    const d = W[id], [c, r] = span(id)
     const el = document.createElement('section'); el.className = 'w'; el.dataset.id = id
-    el.style.cssText = `width:${d.w}px;height:${d.h}px;left:${lay[id].x}px;top:${lay[id].y}px;animation-delay:${animate ? i * 45 : 0}ms`
-    el.innerHTML = `<div class="wh">${icon(d.icon, 15)}<span>${d.title}</span><span class="sp"></span><button class="hide" title="Ausblenden">${icon('x', 13)}</button></div><div class="wb">${d.html()}</div>`
-    desk.appendChild(el)
+    el.style.cssText = `grid-column:span ${c};grid-row:span ${r};animation-delay:${animate ? i * 45 : 0}ms`
+    el.innerHTML = `<div class="wh">${icon(d.icon, 15)}<span>${esc(d.title)}</span><span class="sp"></span><button class="hide" title="Ausblenden">${icon('x', 13)}</button></div><div class="wb">${d.html()}</div>` +
+      `<button class="wdel" title="Entfernen">${icon('x', 12)}</button><button class="wsize" title="Größe ändern">${sizeName(id)}</button>`
+    g.appendChild(el)
     if (d.init) d.init(el); if (d.tick) d.tick(el)
-    el.querySelector('.hide').onclick = () => toggleWidget(id)
+    el.querySelector('.hide').onclick = el.querySelector('.wdel').onclick = () => toggleWidget(id)
+    el.querySelector('.wsize').onclick = () => nextSize(id)
+    el.addEventListener('animationend', e => { if (e.animationName === 'wIn') el.style.animation = 'none' })
     dragify(el)
   })
-  setTimeout(spacer, 50)
 }
+function sizeName (id) { const s = (cfg.sizes || {})[id]; return s ? SIZE_NAMES[s] : W[id].custom ? SIZE_NAMES[W[id].size] || 'Mittel' : 'Standard' }
+async function nextSize (id) {
+  const list = W[id].custom ? Object.keys(SIZES) : ['', 'mittel', 'hoch', 'gross', 'breit', 'riesig']
+  const now = (cfg.sizes || {})[id] || (W[id].custom ? W[id].size || 'mittel' : '')
+  const next = list[(list.indexOf(now) + 1) % list.length]
+  const sizes = { ...(cfg.sizes || {}) }; if (next) sizes[id] = next; else delete sizes[id]
+  cfg = await window.os.setCfg({ sizes })
+  const el = $(`.w[data-id="${id}"]`); if (!el) return
+  const [c, r] = span(id)
+  flip(() => { el.style.gridColumn = `span ${c}`; el.style.gridRow = `span ${r}` })
+  el.querySelector('.wsize').textContent = sizeName(id)
+}
+// FLIP: Positionen vorher merken, Aenderung machen, dann jedes Widget sanft an den neuen Platz gleiten lassen
+function flip (fn) {
+  const ws = $$('#grid .w:not(.drag)'), before = new Map(ws.map(w => [w, w.getBoundingClientRect()]))
+  fn()
+  for (const w of ws) {
+    const a = before.get(w), b = w.getBoundingClientRect(), dx = a.left - b.left, dy = a.top - b.top
+    if (dx || dy) w.animate([{ transform: `translate(${dx}px,${dy}px)` }, { transform: 'none' }], { duration: 280, easing: 'cubic-bezier(.2,.8,.2,1)' })
+  }
+}
+// Ziehen: am Kopf immer, im Bearbeiten-Modus am ganzen Widget. Die anderen machen Platz.
 function dragify (el) {
-  const h = el.querySelector('.wh')
-  h.addEventListener('pointerdown', e => {
-    if (e.target.closest('button')) return
-    const desk = $('#desk'), sx = e.clientX, sy = e.clientY, ox = el.offsetLeft, oy = el.offsetTop
-    el.classList.add('drag'); h.setPointerCapture(e.pointerId)
+  el.addEventListener('pointerdown', e => {
+    if (e.button || e.target.closest('button, input, textarea, select, a, iframe, [contenteditable]')) return
+    if (!editing && !e.target.closest('.wh')) return
+    e.preventDefault()
+    const r0 = el.getBoundingClientRect(), gx = e.clientX - r0.left, gy = e.clientY - r0.top
+    let moved = false, last = 0
+    const place = ev => {
+      el.style.transform = 'none'
+      const n = el.getBoundingClientRect()
+      el.style.transform = `translate(${ev.clientX - gx - n.left}px,${ev.clientY - gy - n.top}px) scale(1.03)`
+    }
     const move = ev => {
-      const x = Math.min(Math.max(0, ox + ev.clientX - sx), desk.clientWidth - el.offsetWidth)
-      const y = Math.min(Math.max(0, oy + ev.clientY - sy), desk.clientHeight - 40)
-      el.style.left = x + 'px'; el.style.top = y + 'px'
+      if (!moved && Math.hypot(ev.clientX - e.clientX, ev.clientY - e.clientY) < 5) return
+      if (!moved) { moved = true; el.classList.add('drag'); el.style.animation = 'none' }
+      const hit = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('#grid .w')
+      if (hit && hit !== el && Date.now() - last > 300) {
+        const ws = $$('#grid .w'), after = ws.indexOf(hit) > ws.indexOf(el)
+        last = Date.now()
+        flip(() => hit.parentNode.insertBefore(el, after ? hit.nextSibling : hit))
+      }
+      place(ev)
     }
     const up = async () => {
-      h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up)
-      el.classList.remove('drag')
-      const x = Math.round(el.offsetLeft / 6) * 6, y = Math.round(el.offsetTop / 6) * 6
-      el.style.left = x + 'px'; el.style.top = y + 'px'
-      spacer()
-      cfg = await window.os.setCfg({ layout: { ...(cfg.layout || {}), [el.dataset.id]: { x, y } } })
+      removeEventListener('pointermove', move); removeEventListener('pointerup', up)
+      if (!moved) return
+      const t = el.style.transform
+      el.classList.remove('drag'); el.style.transform = ''
+      el.animate([{ transform: t }, { transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.8,.2,1)' })
+      cfg = await window.os.setCfg({ widgets: $$('#grid .w').map(w => w.dataset.id) })
     }
-    h.addEventListener('pointermove', move); h.addEventListener('pointerup', up)
+    addEventListener('pointermove', move); addEventListener('pointerup', up)
   })
 }
 async function toggleWidget (id) {
-  const v = visible().includes(id) ? visible().filter(x => x !== id) : ORDER.filter(x => x === id || visible().includes(x))
+  const v = visible().includes(id) ? visible().filter(x => x !== id) : [...visible(), id]
   cfg = await window.os.setCfg({ widgets: v }); drawDesk(false); wMenu()
 }
 function wMenu () {
-  $('#wMenu').innerHTML = ORDER.map(id => `<button data-id="${id}" class="${visible().includes(id) ? 'on' : ''}">${icon(W[id].icon, 16)} ${W[id].title}<span class="chk">${icon('check', 11)}</span></button>`).join('')
+  $('#wMenu').innerHTML = allIds().filter(id => W[id]).map(id => `<button data-id="${id}" class="${visible().includes(id) ? 'on' : ''}">${icon(W[id].icon, 16)} ${esc(W[id].title)}<span class="chk">${icon('check', 11)}</span></button>`).join('')
   $$('#wMenu button').forEach(b => b.onclick = e => { e.stopPropagation(); toggleWidget(b.dataset.id) })
 }
 $('#wBtn').onclick = e => { e.stopPropagation(); $('#powerMenu').hidden = true; $('#wMenu').hidden = !$('#wMenu').hidden }
-$('#arrange').onclick = async () => {
-  cfg = await window.os.setCfg({ layout: {} })
-  relayout(); toast('Aufgeräumt')
+// Bearbeiten wie beim iPhone: Widgets wackeln, lassen sich ueberall greifen, entfernen und in der Groesse aendern
+function editMode (on) {
+  editing = on; document.body.classList.toggle('wedit', on)
+  $('#arrange').innerHTML = on ? icon('check', 15) + 'Fertig' : icon('layout', 15) + 'Bearbeiten'
 }
+$('#arrange').onclick = () => editMode(!editing)
+addEventListener('keydown', e => { if (e.key === 'Escape' && editing) editMode(false) })
+$('#desk').addEventListener('click', e => { if (editing && (e.target.id === 'desk' || e.target.id === 'grid')) editMode(false) })
 
 // ---------- Claude ----------
 const CHIPS = [
@@ -84,19 +126,8 @@ function chips () {
   $('#chips').innerHTML = CHIPS.map((c, i) => `<button class="chip" data-i="${i}">${esc(c[0])}</button>`).join('')
   $$('.chip').forEach(b => b.onclick = () => send(CHIPS[+b.dataset.i][1], CHIPS[+b.dataset.i][0]))
 }
-function relayout () {
-  const lay = shelfLayout(visible())
-  $$('.w').forEach(el => {
-    const p = (cfg.layout || {})[el.dataset.id] || lay[el.dataset.id], max = $('#desk').clientWidth - el.offsetWidth
-    el.style.left = Math.max(0, Math.min(p.x, max)) + 'px'; el.style.top = p.y + 'px'
-  })
-  spacer()
-}
-// Platzhalter, damit man nach unten scrollen kann, wenn Widgets unter der Eingabe liegen
-function spacer () {
-  let s = $('#spacer'); if (!s) { s = document.createElement('div'); s.id = 'spacer'; s.style.cssText = 'position:absolute;left:0;width:1px;height:1px'; $('#desk').appendChild(s) }
-  s.style.top = Math.max(0, ...$$('.w').map(w => parseInt(w.style.top) + w.offsetHeight)) + 110 + 'px'
-}
+// Das Raster ordnet sich bei jeder Breite selbst neu, hier ist nichts mehr zu tun
+function relayout () {}
 function openChat (on) { document.body.classList.toggle('chat', on); $('#chat').classList.toggle('closed', !on); setTimeout(relayout, 380) }
 $('#closeChat').onclick = () => openChat(false)
 function add (cls, html) { $('#empty').hidden = true; const el = document.createElement('div'); el.className = 'm ' + cls; el.innerHTML = html; $('#msgs').appendChild(el); scroll(); return el }
@@ -182,7 +213,7 @@ function commands (q) {
   if (nt) out.push({ t: 'Befehl', name: 'Auf den Notizzettel', sub: nt[1], run: async () => { await setC({ note: (cfg.note ? cfg.note + '\n' : '') + nt[1] }); refreshW('notiz'); toast('Notiert') } })
   const kd = q.match(/^kunde\s+(.+?)(\s+(\d+))?$/i)
   if (kd) out.push({ t: 'Befehl', name: 'Neuer Kunde in der Pipeline', sub: kd[1] + (kd[3] ? ' · ' + eur(+kd[3]) : ''), run: async () => { await setC({ deals: [...(cfg.deals || []), { id: uid(), name: kd[1], amt: +kd[3] || 0, col: 'lead' }] }); refreshW('pipeline'); toast('Kunde angelegt') } })
-  if (!q) [['Mein Tag (KI-Briefing)', () => document.querySelector('.w[data-id=briefing] [data-q=day]')?.click()], ['Fokus 25 Minuten', () => startTimer(25)], ['Aufräumen', () => $('#arrange').click()], ['Neues Gespräch mit Claude', () => $('#fresh').click()]]
+  if (!q) [['Mein Tag (KI-Briefing)', () => document.querySelector('.w[data-id=briefing] [data-q=day]')?.click()], ['Fokus 25 Minuten', () => startTimer(25)], ['Widgets bearbeiten', () => editMode(true)], ['Neues Gespräch mit Claude', () => $('#fresh').click()]]
     .forEach(([n, r]) => out.push({ t: 'Befehl', name: n, run: r }))
   return out
 }
@@ -219,7 +250,7 @@ let rz; addEventListener('resize', () => { clearTimeout(rz); rz = setTimeout(rel
 
 ;(async () => {
   ['#bootMark', '#barMark'].forEach(s => $(s).innerHTML = MARK)
-  $('#wBtn').innerHTML = icon('grid', 15) + 'Widgets'; $('#arrange').innerHTML = icon('layout', 15) + 'Ordnen'
+  $('#wBtn').innerHTML = icon('grid', 15) + 'Widgets'; editMode(false)
   $('#palBtn').innerHTML = icon('search', 15) + 'Suchen <kbd>Strg K</kbd>'; $('#palIcon').innerHTML = icon('search', 18)
   $('#powerBtn').innerHTML = icon('power', 17); $('#send').innerHTML = icon('up', 17)
   $('#fresh').innerHTML = icon('plus', 17); $('#closeChat').innerHTML = icon('x', 16)

@@ -45,14 +45,68 @@ const HELP = `dirkctl – D.I.R.K. steuern
   dirkctl speicher                    belegter und freier Platz
   dirkctl programme                   laufende Programme (groesste zuerst)
   dirkctl sperren                     Bildschirm sperren
-  dirkctl ausschalten|neustart        zeigt das Ein/Aus-Menue, der Nutzer klickt selbst`
+  dirkctl ausschalten|neustart        zeigt das Ein/Aus-Menue, der Nutzer klickt selbst
+  dirkctl download <Link>             Datei in den Ordner Downloads laden (zeigt Fortschritt in D.I.R.K.)
+  dirkctl download liste              was laeuft und die neuesten Dateien in Downloads
+  dirkctl download abbrechen <Nr>     laufenden Download stoppen
+  dirkctl ausschneiden [3|5|10]       Bildschirmausschnitt waehlen (Zahl = Sekunden warten)
+  dirkctl teilen                      Fenster Bildschirm teilen oeffnen (starten tut der Nutzer)
+  dirkctl teilen stopp                Bildschirm teilen sofort beenden
+  dirkctl anpassen liste              alles, was man am Aussehen einstellen kann
+  dirkctl anpassen <Einstellung> <Wert>   z. B. dirkctl anpassen ecken rund
+  dirkctl anpassen zuruecksetzen      Aussehen auf Standard
+  dirkctl widget liste                eigene Widgets auf dem Schreibtisch
+  dirkctl widget neu <Titel> --html '<...>' [--groesse mittel] [--symbol grid]
+  dirkctl widget neu <Titel> --datei <pfad.html> ...   HTML aus einer Datei
+  dirkctl widget aendern <Titel|ID> [--html|--datei|--titel|--groesse|--symbol ...]
+  dirkctl widget weg <Titel|ID>       Widget entfernen
+  dirkctl widget anleitung            wie man ein Widget baut (zuerst lesen)`
+
+const WIDGET_HELP = `So baust du ein D.I.R.K.-Widget
+- Inhalt ist normales HTML (mit <style> und <script>), max. 100 000 Zeichen. Es laeuft abgeschottet im Widget-Rahmen.
+- Groessen (Plaetze im Raster, 1 Platz = 196 x 100 px): klein 1x2 (196x218), mittel 2x2 (410x218), hoch 2x3 (410x336),
+  gross 2x4 (410x454), breit 3x2 (624x218), riesig 3x4 (624x454). Der Kopf mit Titel braucht oben ca. 34 px.
+- Farben passen sich an: var(--accent), var(--text), var(--muted), var(--card2), var(--line). Hell und Dunkel gehen automatisch.
+- Fertige Klassen: .big .huge .serif .muted .accent .small .row .col .grow .card, button / .btn / .btn.ghost
+- Knopf, der eine App oeffnet: <button data-open="Spotify">Spotify</button>   (Name wie in dirkctl app liste)
+- Knopf, der eine Webseite oeffnet: <button data-link="https://...">Seite</button>
+- In <script>: dirk.open('Name'), dirk.link('https://...'), await dirk.musik() (laeuft gerade), dirk.musik('play'|'pause'|'weiter'|'zurueck'),
+  await dirk.akku(), await dirk.wetter(). fetch() geht nur zu https-Adressen. Keine Emojis, eigene Symbole als SVG.
+- Beispiel: dirkctl widget neu "Obsidian" --groesse klein --symbol note --html '<div class="col"><div class="big">Vault</div><button data-open="Obsidian">Oeffnen</button></div>'`
+
+// Was man am Aussehen anpassen kann (dieselben Namen nutzt renderer/os17.js)
+const LOOK = {
+  zoom: { hilfe: 'Groesse von allem in Prozent, 80 bis 130', zahl: [80, 130] },
+  ecken: { hilfe: 'eckig, normal oder rund', werte: ['eckig', 'normal', 'rund'] },
+  schrift: { hilfe: 'standard, serif oder mono', werte: ['standard', 'serif', 'mono'] },
+  glas: { hilfe: 'an oder aus: Karten leicht durchsichtig', werte: ['an', 'aus'] },
+  animationen: { hilfe: 'an oder aus', werte: ['an', 'aus'] },
+  sekunden: { hilfe: 'an oder aus: Uhr oben mit Sekunden', werte: ['an', 'aus'] },
+  datum: { hilfe: 'an oder aus: Datum oben in der Leiste', werte: ['an', 'aus'] },
+  claudeleiste: { hilfe: 'an oder aus: Eingabefeld fuer Claude unten', werte: ['an', 'aus'] },
+  raster: { hilfe: 'kompakt, normal oder gross: Groesse der Widget-Plaetze', werte: ['kompakt', 'normal', 'gross'] },
+  abdunkeln: { hilfe: 'eigenes Hintergrundbild abdunkeln, 0 bis 80 Prozent', zahl: [0, 80] },
+  gruss: { hilfe: 'eigener Gruss im Widget Jetzt (leer = Standard)', text: 60 },
+  css: { hilfe: 'eigenes CSS fuer Profis (leer = aus)', text: 20000 }
+}
+const WIDGET_SIZES = ['klein', 'mittel', 'hoch', 'gross', 'breit', 'riesig']
+const slug = t => 'w-' + t.toLowerCase().replace(/ä/g, 'ae').replace(/ö/g, 'oe').replace(/ü/g, 'ue').replace(/ß/g, 'ss').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 30)
+// Woerter und --schalter trennen: --html, --datei, --titel, --groesse, --symbol nehmen den naechsten Wert
+function flags (list) {
+  const out = { words: [] }
+  for (let i = 0; i < list.length; i++) {
+    const m = /^--(html|datei|titel|groesse|größe|symbol)$/.exec(list[i])
+    if (m) { out[m[1] === 'größe' ? 'groesse' : m[1]] = list[++i] ?? '' } else out.words.push(list[i])
+  }
+  return out
+}
 
 const pct = n => Math.round(n) + ' %'
 const gb = b => (b / 1e9).toFixed(1).replace('.', ',') + ' GB'
 const yes = r => r && (r.ok || r === true)
 const res = (r, ok) => r && r.unsupported ? ONLY_LINUX : yes(r) ? ok : 'Hat nicht geklappt' + (r && r.err ? ': ' + r.err.split(String.fromCharCode(10))[0].trim() : '.')
 
-module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, power }) {
+module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, setCfg, dl, snip, share, power }) {
   const ui = m => { const w = getWin(); if (w && !w.isDestroyed()) { w.webContents.send('ctl', m); return true } return false }
 
   async function run (a) {
@@ -214,6 +268,93 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, po
         return (p || []).slice(0, 15).map(x => `  ${x.name}  ${Math.round(x.mem / 1e6)} MB`).join('\n') || 'Keine Daten.'
       }
 
+      case 'widget': case 'widgets': {
+        const custom = { ...(getCfg().custom || {}) }, f = flags(a.slice(2).map(String))
+        const find = q => { q = (q || '').trim().toLowerCase(); return Object.keys(custom).find(id => id === q || custom[id].title.toLowerCase() === q) }
+        if (!s || s === 'liste') { const l = Object.entries(custom); return l.length ? l.map(([id, w]) => `${id}  ${w.title}  (${w.size})`).join(String.fromCharCode(10)) : 'Noch keine eigenen Widgets.' }
+        if (s === 'anleitung' || s === 'hilfe') return WIDGET_HELP
+        let html
+        if (f.datei !== undefined) {
+          const p = path.resolve(f.datei)
+          if (!/\.html?$/i.test(p)) return 'Die Datei muss auf .html enden.'
+          let st; try { st = fs.statSync(p) } catch { return 'Datei nicht gefunden: ' + p }
+          if (st.size > 100000) return 'Datei ist zu gross (max. 100 000 Zeichen).'
+          html = fs.readFileSync(p, 'utf8')
+        } else if (f.html !== undefined) html = f.html
+        if (html !== undefined && html.length > 100000) return 'HTML ist zu lang (max. 100 000 Zeichen).'
+        const size = f.groesse ? f.groesse.toLowerCase().replace('ß', 'ss') : undefined
+        if (size && !WIDGET_SIZES.includes(size)) return 'Groesse gibt es nicht. Moeglich: ' + WIDGET_SIZES.join(', ')
+        const sym = f.symbol && /^[a-z0-9]{1,20}$/i.test(f.symbol) ? f.symbol : undefined
+        if (s === 'neu') {
+          const title = (f.titel || f.words.join(' ')).trim().slice(0, 40)
+          if (!title) return 'Titel fehlt: dirkctl widget neu <Titel> --html ...'
+          if (!html) return 'Inhalt fehlt: --html \'<...>\' oder --datei <pfad.html>'
+          let id = slug(title) || 'w-widget'; if (custom[id]) id += '-' + Date.now().toString(36).slice(-4)
+          if (Object.keys(custom).length >= 40) return 'Es gibt schon 40 eigene Widgets. Erst eins entfernen.'
+          custom[id] = { title, html, size: size || 'mittel', icon: sym || 'grid', rev: 1 }
+          setCfg({ custom }); ui({ widgets: { add: id } })
+          return `Widget "${title}" ist auf dem Schreibtisch (ID ${id}).`
+        }
+        if (s === 'aendern' || s === 'ändern') {
+          const id = find(f.words.join(' ')); if (!id) return 'Widget nicht gefunden. Siehe: dirkctl widget liste'
+          const w = { ...custom[id] }
+          if (html !== undefined) w.html = html
+          if (f.titel) w.title = f.titel.trim().slice(0, 40)
+          if (size) w.size = size
+          if (sym) w.icon = sym
+          w.rev = (w.rev || 0) + 1; custom[id] = w
+          const sizes = { ...(getCfg().sizes || {}) }; if (size) delete sizes[id]
+          setCfg({ custom, sizes }); ui({ widgets: { changed: id } })
+          return `Widget "${w.title}" ist geaendert.`
+        }
+        if (s === 'weg' || s === 'loeschen' || s === 'löschen' || s === 'entfernen') {
+          const id = find(f.words.join(' ')); if (!id) return 'Widget nicht gefunden. Siehe: dirkctl widget liste'
+          const t = custom[id].title; delete custom[id]
+          const c = getCfg(), patch = { custom }
+          if (Array.isArray(c.widgets)) patch.widgets = c.widgets.filter(x => x !== id)
+          setCfg(patch); ui({ widgets: { removed: id } })
+          return `Widget "${t}" ist entfernt.`
+        }
+        return WIDGET_HELP
+      }
+      case 'download': case 'downloads': case 'herunterladen': {
+        if (!dl) return 'Downloads sind noch nicht bereit.'
+        const mb = b => (b / 1e6).toFixed(1).replace('.', ',') + ' MB'
+        if (!s || s === 'liste') {
+          const st = await dl.state(), run = st.items.filter(d => d.state === 'laeuft' || d.state === 'stockt')
+          return (run.length ? 'Laeuft:' + String.fromCharCode(10) + run.map(d => `  ${d.id}  ${d.name}  ${mb(d.got)}${d.total ? ' von ' + mb(d.total) : ''}`).join(String.fromCharCode(10)) + String.fromCharCode(10) : 'Gerade laeuft kein Download.' + String.fromCharCode(10)) +
+            'Neueste Dateien in ' + st.dir + ':' + String.fromCharCode(10) + (st.files.slice(0, 10).map(f => `  ${f.name}  (${mb(f.size)})`).join(String.fromCharCode(10)) || '  (leer)')
+        }
+        if (s === 'abbrechen' || s === 'stopp' || s === 'stop') { const r = dl.cancel(arg); return r.ok ? 'Download ist abgebrochen.' : 'Kein laufender Download mit dieser Nummer. Siehe: dirkctl download liste' }
+        const r = await dl.start(sub)
+        if (!r.ok) return 'Hat nicht geklappt: ' + r.err
+        ui({ open: 'downloads' })
+        return `Laedt "${r.name}" nach ${r.path} (Nr. ${r.id}). Fortschritt im Fenster Downloads.` + (r.risky ? ' Achtung: Das ist ein Programm. Nicht ausfuehren, ausser der Nutzer will das ausdruecklich.' : '')
+      }
+      case 'ausschneiden': case 'snip': case 'ausschnitt': {
+        const d = /^(3|5|10)$/.test(s) ? +s : 0
+        if (!snip) return 'Ausschneiden ist noch nicht bereit.'
+        const ok = await snip(d); return ok ? 'Ausschneiden ist offen. Der Nutzer waehlt den Bereich selbst.' : 'Hat nicht geklappt.'
+      }
+      case 'teilen': case 'freigabe': case 'bildschirmfreigabe': {
+        if (s === 'stopp' || s === 'stop' || s === 'aus' || s === 'beenden') { if (share) share.stop(); return 'Bildschirm teilen ist aus.' }
+        const st = share ? share.status() : { on: false }
+        ui({ open: 'share' })
+        return st.on ? `Bildschirm wird gerade geteilt (${st.viewers.length} Zuschauer). Beenden: dirkctl teilen stopp` : 'Das Fenster Bildschirm teilen ist offen. Starten klickt der Nutzer selbst.'
+      }
+      case 'anpassen': case 'aussehen': {
+        const look = { ...(getCfg().look || {}) }
+        if (!s || s === 'liste' || s === 'hilfe') return 'Anpassen (aktuell in Klammern):' + String.fromCharCode(10) + Object.entries(LOOK).map(([k, v]) => `  ${k.padEnd(13)} ${v.hilfe}  (${k === 'css' ? (look.css ? 'eigenes CSS aktiv' : 'aus') : look[k] ?? 'Standard'})`).join(String.fromCharCode(10)) + String.fromCharCode(10) + 'Farbe und Hell/Dunkel: dirkctl farbe, dirkctl design. Widgets: dirkctl widget.'
+        if (s === 'zuruecksetzen' || s === 'zurücksetzen' || s === 'standard') { setCfg({ look: {} }); ui({ look: true }); return 'Aussehen ist wieder Standard.' }
+        const def = LOOK[s]; if (!def) return 'Gibt es nicht. Siehe: dirkctl anpassen liste'
+        let v = arg
+        if (def.zahl) { const n = Math.round(+String(v).replace('%', '')); if (!(n >= def.zahl[0] && n <= def.zahl[1])) return `Bitte eine Zahl von ${def.zahl[0]} bis ${def.zahl[1]}.`; v = n }
+        else if (def.werte) { v = String(v).toLowerCase().replace('ß', 'ss'); if (!def.werte.includes(v)) return 'Moeglich: ' + def.werte.join(', ') }
+        else { v = String(v).slice(0, def.text) }
+        if (v === '' || v === undefined) delete look[s]; else look[s] = v
+        setCfg({ look }); ui({ look: true })
+        return `${s} ist jetzt ${s === 'css' ? (v ? 'gesetzt' : 'aus') : v === '' ? 'Standard' : v}.`
+      }
       case 'sperren': power('lock'); return 'Bildschirm ist gesperrt.'
       case 'ausschalten': case 'neustart': ui({ power: true }); return 'Das Ein/Aus-Menue ist offen. Ausschalten oder Neustart klickt der Nutzer selbst.'
     }
@@ -223,7 +364,7 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, po
   if (!WIN) try { fs.unlinkSync(SOCK) } catch {}
   const server = net.createServer(c => {
     let buf = ''
-    c.on('data', d => { buf += d; if (buf.length > 8192) return c.destroy()
+    c.on('data', d => { buf += d; if (buf.length > 300000) return c.destroy()
       const i = buf.indexOf('\n'); if (i < 0) return
       let args; try { args = JSON.parse(buf.slice(0, i)); if (!Array.isArray(args)) throw 0 } catch { return c.end('Falsche Anfrage.\n') }
       run(args).then(t => c.end(String(t) + '\n'), e => c.end('Fehler: ' + (e && e.message) + '\n')) })

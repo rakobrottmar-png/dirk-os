@@ -462,9 +462,32 @@ function linuxIcon (desktopFile) {
   try { return 'data:image/' + (f.endsWith('.svg') ? 'svg+xml' : 'png') + ';base64,' + fs.readFileSync(f).toString('base64') } catch { return null }
 }
 
+
+// ---------- 1.7: Datenschutz und Sicherheit ----------
+// Liest nur, was ohne Passwort lesbar ist. Aendern geht im sichtbaren Terminal, das Passwort tippt der Nutzer.
+async function security (lockMin) {
+  if (WIN) return { test: true, lockMin }
+  const crypt = (await run('lsblk', ['-rno', 'TYPE'])).out.split('\n').includes('crypt')
+  let firewall = null, autoUpd = null
+  try { firewall = /^ENABLED=yes/m.test(fs.readFileSync('/etc/ufw/ufw.conf', 'utf8')) } catch {}
+  try { autoUpd = /Unattended-Upgrade\s+"1"/.test(fs.readFileSync('/etc/apt/apt.conf.d/20auto-upgrades', 'utf8')) } catch {}
+  return { crypt, firewall, autoUpd, lockMin }
+}
+function secSet (o) {
+  if (WIN) return { unsupported: true }
+  const end = '; echo; echo "Fertig. Fenster mit Enter schliessen."; read x'
+  if (o.firewall !== undefined) return { ok: terminal(['sh', '-c', `echo "Firewall ${o.firewall ? 'einschalten' : 'ausschalten'}. Dein Passwort eingeben:"; sudo ufw ${o.firewall ? 'enable' : 'disable'}` + end]) }
+  if (o.autoUpd !== undefined) {
+    const v = o.autoUpd ? 1 : 0
+    return { ok: terminal(['sh', '-c', `echo "Automatische Sicherheitsupdates ${o.autoUpd ? 'einschalten' : 'ausschalten'}. Dein Passwort eingeben:"; printf 'APT::Periodic::Update-Package-Lists "${v}";\\nAPT::Periodic::Unattended-Upgrade "${v}";\\n' | sudo tee /etc/apt/apt.conf.d/20auto-upgrades >/dev/null && echo Erledigt.` + end]) }
+  }
+  return { ok: false }
+}
+
 module.exports = function register (getCfg) {
   const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => fn(...a))
   h('sys:info', info)
+  h('sys:security', () => security(getCfg().lockMin ?? 10)); h('sys:secSet', secSet)
   h('sys:wifi', wifi); h('sys:wifiSet', wifiSet)
   h('sys:bt', bt); h('sys:btSet', btSet)
   h('sys:sound', sound); h('sys:soundSet', soundSet)

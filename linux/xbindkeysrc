@@ -20,9 +20,17 @@
   XF86AudioPrev
 "dirkctl musik stop"
   XF86AudioStop
-# Bildschirmfoto
-"dirkctl bildschirmfoto"
+# Ausschneiden (Bereich waehlen, markieren, schwaerzen) wie Snipping Tool
+"dirkctl ausschneiden"
   Print
+"dirkctl ausschneiden"
+  Mod4+Shift + s
+# ganzer Bildschirm sofort als Datei
+"dirkctl bildschirmfoto"
+  Shift + Print
+# Sperren
+"dirkctl sperren"
+  Mod4 + l
 # Windows-Taste: D.I.R.K. nach vorne und Startmenue
 "dirkctl start"
   Super_L

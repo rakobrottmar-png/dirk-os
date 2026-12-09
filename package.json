@@ -1,11 +1,12 @@
 {
   "name": "dirk-os",
-  "version": "1.4.0",
+  "version": "1.7.0",
   "description": "D.I.R.K. - eigenes System fuer den PC",
   "main": "main.js",
   "productName": "D.I.R.K.",
   "scripts": {
-    "start": "electron ."
+    "start": "electron .",
+    "pack:win": "node build/pack-win.js"
   },
   "devDependencies": {
     "electron": "37.10.3"

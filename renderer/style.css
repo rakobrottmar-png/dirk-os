@@ -46,15 +46,15 @@ a{color:var(--accent2);cursor:pointer;text-decoration:none}a:hover{text-decorati
 /* Schreibtisch mit Widgets */
 #desk{position:fixed;left:0;right:0;top:46px;bottom:0;overflow-x:hidden;overflow-y:auto;transition:right .35s cubic-bezier(.2,.8,.2,1)}
 body.chat #desk{right:var(--chat)}
-.w{position:absolute;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;
-  transition:box-shadow .2s,transform .2s,left .35s cubic-bezier(.2,.8,.2,1),top .35s cubic-bezier(.2,.8,.2,1);animation:wIn .45s cubic-bezier(.2,.8,.2,1) both}
+.w{position:relative;min-width:0;min-height:0;background:var(--card);border:1px solid var(--line);border-radius:18px;box-shadow:var(--shadow);display:flex;flex-direction:column;
+  transition:box-shadow .2s;animation:wIn .45s cubic-bezier(.2,.8,.2,1) both}
 @keyframes wIn{from{opacity:0;transform:translateY(14px) scale(.98)}}
-.w.drag{transition:box-shadow .2s,transform .2s;box-shadow:0 24px 60px rgba(20,20,19,.18);transform:scale(1.015) rotate(-.4deg);z-index:15;cursor:grabbing}
+.w.drag{transition:none;box-shadow:0 24px 60px rgba(20,20,19,.25);z-index:15;cursor:grabbing;pointer-events:none;rotate:0deg !important}
 .wh{display:flex;align-items:center;gap:8px;padding:12px 12px 4px 16px;cursor:grab;color:var(--muted);font-size:11.5px;letter-spacing:.12em;text-transform:uppercase}
 .wh .ic{color:var(--accent)}.wh .sp{flex:1}
 .wh .hide{opacity:0;width:24px;height:24px;border-radius:7px;display:grid;place-items:center;transition:.15s}
 .w:hover .wh .hide{opacity:1}.wh .hide:hover{background:var(--card2);color:var(--text)}
-.wb{padding:4px 16px 16px;flex:1;min-height:0;display:flex;flex-direction:column}
+.wb{padding:4px 16px 16px;flex:1;min-height:0;display:flex;flex-direction:column;overflow:auto}
 .serif{font-family:var(--serif);font-weight:400;letter-spacing:-.4px}
 .huge{font:400 64px/1 var(--serif);letter-spacing:-1.5px;font-variant-numeric:tabular-nums}
 .big{font:400 36px/1.1 var(--serif);letter-spacing:-.6px;font-variant-numeric:tabular-nums}
@@ -371,3 +371,49 @@ body.dark .win{box-shadow:0 24px 70px rgba(0,0,0,.55)}
 .feat{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
 .feat .li{margin:0}
 .bk-drive{display:flex;align-items:center;gap:12px}
+
+/* 1.5: Widget-Raster wie beim iPhone */
+#grid{display:grid;grid-template-columns:repeat(auto-fill,var(--gc,196px));grid-auto-rows:var(--gr,100px);gap:18px;grid-auto-flow:row dense;justify-content:center;padding:22px 18px 130px}
+.wdel,.wsize{display:none;position:absolute;z-index:3}
+.wdel{top:-9px;left:-9px;width:24px;height:24px;border-radius:50%;place-items:center;background:var(--card2);color:var(--text);border:1px solid var(--line2);box-shadow:var(--shadow)}
+.wdel:hover{background:#d0524a;color:#fff;border-color:#d0524a}
+.wsize{top:-10px;right:-6px;padding:3px 11px;border-radius:99px;font-size:12px;background:var(--accent);color:#fff;box-shadow:var(--shadow)}
+body.wedit .wdel{display:grid}body.wedit .wsize{display:block}body.wedit .wh .hide{display:none}
+body.wedit .w{cursor:grab;animation:jig .32s ease-in-out infinite alternate !important}
+body.wedit .w:nth-child(2n){animation-delay:-.16s !important;animation-duration:.36s !important}
+body.wedit .w .wb{pointer-events:none}
+@keyframes jig{from{rotate:-.35deg}to{rotate:.35deg}}
+@media (prefers-reduced-motion:reduce){body.wedit .w{animation:none !important}}
+.wb:has(> .cw){padding:0 6px 6px;overflow:hidden}
+.cw{flex:1;width:100%;border:0;border-radius:12px;background:transparent}
+/* 1.6: Downloads */
+.dlin{display:flex;gap:10px}.dlin .field{flex:1;padding:10px 14px}.dlin .btn{display:flex;align-items:center;gap:6px;white-space:nowrap}
+.dlhint{margin:8px 2px 18px}
+.li.dl .bar{margin:8px 0 0;height:5px}.dlbar.unk i{animation:dlu 1.2s ease-in-out infinite alternate}
+@keyframes dlu{from{margin-left:0}to{margin-left:65%}}
+.li .btn.sm+.btn.sm{margin-left:-4px}
+/* 1.7: Ausschneiden */
+#snip{position:fixed;inset:0;z-index:9999;cursor:crosshair;background:#000}#snip canvas{width:100vw;height:100vh;display:block}
+.snipbar{position:fixed;top:18px;left:50%;transform:translateX(-50%);display:flex;gap:6px;align-items:center;background:rgba(20,20,19,.92);color:#fff;padding:6px;border-radius:14px;box-shadow:0 10px 40px rgba(0,0,0,.4);cursor:default}
+.snipbar span{display:flex;align-items:center;gap:6px;padding:0 10px;font-size:13px}.snipbar button{padding:7px 12px;border-radius:10px;font-size:13px}.snipbar button:hover{background:rgba(255,255,255,.12)}.snipbar kbd{opacity:.6;font-size:11px}
+.snipEd{display:flex;flex-direction:column;height:100%}.snipTools{display:flex;align-items:center;gap:4px;padding:8px 12px;border-bottom:1px solid var(--line)}
+.snipTools .sep{width:1px;height:22px;background:var(--line);margin:0 6px}.snipTools .sp{flex:1}.snipTools .btn{display:flex;align-items:center;gap:6px}
+.st2.on{background:var(--accentbg);color:var(--accent)}.cdot{width:20px;height:20px;border-radius:50%;border:2px solid var(--line2);margin:0 2px}.cdot.on{outline:2px solid var(--accent);outline-offset:2px}
+.snipStage{flex:1;min-height:0;display:grid;place-items:center;padding:16px;background:var(--bg2);overflow:auto}.snipStage canvas{max-width:100%;max-height:100%;box-shadow:var(--shadow);cursor:crosshair;background:#fff}
+/* 1.7: Bildschirm teilen */
+#shareInd{display:flex;align-items:center;gap:6px;background:#c4483e;color:#fff;border-radius:99px;padding:3px 11px;font-size:12.5px;margin-right:8px;animation:shp 2s ease-in-out infinite}
+@keyframes shp{50%{box-shadow:0 0 0 5px rgba(196,72,62,.25)}}
+.shareBox{text-align:center;padding:22px}.shareUrl{font:600 22px/1.4 Consolas,"DejaVu Sans Mono",monospace;margin:4px 0 14px;user-select:all}.shareCode{font:400 54px/1 var(--serif);letter-spacing:8px;margin-top:6px;color:var(--accent)}
+body.sharing.phide .w[data-id=geld] .wb,body.sharing.phide .w[data-id=pipeline] .wb,body.sharing.phide #notes{filter:blur(12px)}
+/* 1.7: Datenschutz und Anpassen */
+.ok2{color:var(--green);font-weight:600}.warn2{color:#c4483e;font-weight:600}.rowc>.btn{margin-left:10px}.btn.red2{color:#c4483e}
+.pick.small2 .pk{padding:8px 16px}.pins{display:flex;flex-wrap:wrap;gap:8px}.pinc{display:flex;align-items:center;gap:6px;background:var(--card2);padding:6px 12px;border-radius:10px;cursor:pointer}
+textarea.mono{font:12.5px/1.5 Consolas,"DejaVu Sans Mono",monospace;resize:vertical}
+body[data-bg=bild]{background:linear-gradient(rgba(0,0,0,var(--walldim)),rgba(0,0,0,var(--walldim))),var(--wall) center/cover fixed}body[data-bg=bild]::after{display:none}
+body[data-ecken=eckig] :is(.w,.win,.li,.card2,.tile,.btn,.field,.pill,.menu,#bar,.pk,.chip,.dbox){border-radius:4px!important}
+body[data-ecken=rund] :is(.w,.win,.dbox){border-radius:28px!important}body[data-ecken=rund] :is(.li,.card2,.tile,.menu,.pk){border-radius:18px!important}body[data-ecken=rund] :is(.btn,.field,.pill,.chip){border-radius:999px!important}
+body[data-schrift=serif]{font-family:var(--serif)}body[data-schrift=mono]{font-family:Consolas,"DejaVu Sans Mono",monospace}
+body.glas :is(.w,.win,#top){background:color-mix(in srgb,var(--card) 70%,transparent)!important;backdrop-filter:blur(18px) saturate(1.2)}
+body.noanim *,body.noanim *::before,body.noanim *::after{animation:none!important;transition:none!important}
+body.nodate #date{display:none}body.noclaude #bar{display:none}
+input[type=range]{accent-color:var(--accent)}

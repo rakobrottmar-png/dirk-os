@@ -1,5 +1,5 @@
 // D.I.R.K. - Oberflaeche. Laeuft unter Linux als eigene Desktop-Sitzung, unter Windows zum Testen.
-const { app, BrowserWindow, ipcMain, shell, globalShortcut } = require('electron')
+const { app, BrowserWindow, ipcMain, shell, globalShortcut, protocol, desktopCapturer, screen, clipboard, nativeImage, session } = require('electron')
 const path = require('path'), fs = require('fs'), os = require('os')
 const { spawn } = require('child_process')
 
@@ -17,6 +17,37 @@ function loadCfg () {
 let cfg = loadCfg()
 const sys = require('./system')(() => cfg)
 const saveCfg = () => { fs.mkdirSync(path.dirname(CFG_FILE), { recursive: true }); fs.writeFileSync(CFG_FILE, JSON.stringify(cfg, null, 2)) }
+
+// ---- Eigene Widgets (von Claude gebaut) ----
+// Jedes Widget ist eine kleine Seite unter dirkw://w/<id>. Sie laeuft im Rahmen mit sandbox und
+// strenger Regel: Skripte ja, aber keine fremden Skript-Dateien, kein Zugriff auf D.I.R.K. selbst.
+protocol.registerSchemesAsPrivileged([{ scheme: 'dirkw', privileges: { standard: true, secure: true } }])
+const WIDGET_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; font-src data:; connect-src https:"
+const color = (v, d) => /^(#[0-9a-f]{3,8}|rgba?\([0-9., %]+\))$/i.test(v || '') ? v : d
+function widgetDoc (w, q) {
+  const dark = q.get('dark') === '1'
+  const c = { acc: color(q.get('acc'), '#d97757'), txt: color(q.get('txt'), dark ? '#f2efe6' : '#141413'), mut: color(q.get('mut'), '#8a887f'),
+    card: color(q.get('card'), dark ? '#1f1e1b' : '#ffffff'), c2: color(q.get('c2'), dark ? '#2a2925' : '#f5f4ed'), ln: color(q.get('ln'), dark ? '#34332e' : '#e8e6dc') }
+  return `<!DOCTYPE html><html lang="de"><head><meta charset="utf-8"><style>
+:root{--accent:${c.acc};--text:${c.txt};--muted:${c.mut};--card:${c.card};--card2:${c.c2};--line:${c.ln};
+--serif:"Tiempos Headline","Copernicus",Georgia,"Noto Serif","DejaVu Serif",serif}
+*{box-sizing:border-box}html,body{margin:0;height:100%;overflow:hidden;background:transparent;color:var(--text)}
+body{padding:2px 10px 10px;font:14px/1.45 "Segoe UI Variable Text","Segoe UI",Inter,"Noto Sans",system-ui,sans-serif;user-select:none}
+.big{font:400 36px/1.1 var(--serif);letter-spacing:-.6px}.huge{font:400 56px/1 var(--serif);letter-spacing:-1.2px}.serif{font-family:var(--serif)}
+.muted{color:var(--muted)}.accent{color:var(--accent)}.small{font-size:12px}
+.row{display:flex;gap:8px;align-items:center}.col{display:flex;flex-direction:column;gap:6px}.grow{flex:1}
+.card{background:var(--card2);border:1px solid var(--line);border-radius:12px;padding:10px 12px}
+button,.btn{font:inherit;background:var(--accent);color:#fff;border:0;border-radius:10px;padding:7px 13px;cursor:pointer}
+.btn.ghost,button.ghost{background:var(--card2);color:var(--text)}
+</style><script>
+window.dirk = (() => { let n = 0; const wait = {}
+  addEventListener('message', e => { const m = e.data; if (m && m.dirk === 'antwort' && wait[m.id]) { wait[m.id](m.data); delete wait[m.id] } })
+  const ask = (was) => new Promise(r => { const id = ++n; wait[id] = r; parent.postMessage({ dirk: 'lies', was, id }, '*') })
+  return { open: a => parent.postMessage({ dirk: 'open', app: String(a) }, '*'), link: u => parent.postMessage({ dirk: 'link', url: String(u) }, '*'),
+    musik: t => t ? parent.postMessage({ dirk: 'musik', tun: t }, '*') : ask('musik'), akku: () => ask('akku'), wetter: () => ask('wetter') } })()
+document.addEventListener('click', e => { const a = e.target.closest('[data-open],[data-link]'); if (!a) return; e.preventDefault(); a.dataset.open ? dirk.open(a.dataset.open) : dirk.link(a.dataset.link) })
+</script></head><body>${w.html}</body></html>`
+}
 
 // ---- Vault lesen ----
 function walk (dir, out = []) {
@@ -86,6 +117,10 @@ const SYSTEM = 'Du bist der Kern von D.I.R.K., dem eigenen Betriebssystem des Nu
   'Antworte kurz, locker und auf Deutsch, ohne Emojis. Programme und Links oeffnest du ueber die Shell (' + (WIN ? 'start ""' : 'xdg-open') + '). ' +
   'Vor allem, was nach aussen geht oder sich nicht rueckgaengig machen laesst (Mails senden, loeschen, kaufen), fragst du erst nach. ' +
   'Das System steuerst du mit dem Befehl dirkctl (WLAN, Bluetooth, Ton, Helligkeit, Musik in Spotify und anderen Playern, Bildschirmfoto, Fenster wechseln, Akku, Meldungen, Programme oeffnen, App-Laden, Spiele, Fenster der Einstellungen, Design, Sperren). ' +
+  'Eigene Widgets fuer den Schreibtisch baust du mit dirkctl widget (erst dirkctl widget anleitung lesen), zum Beispiel ein Widget fuer jede App, die der Nutzer nennt. ' +
+  'Dateien aus dem Internet laedst du mit dirkctl download <Link> in den Ordner Downloads, aber nur was der Nutzer will; Programme lieber ueber den App-Laden (dirkctl app suchen). Heruntergeladenes nie ausfuehren. ' +
+  'Ausschneiden (Bildschirmausschnitt mit Stift und Schwaerzen) startest du mit dirkctl ausschneiden. Bildschirm teilen startet nur der Nutzer selbst, du oeffnest hoechstens das Fenster (dirkctl teilen). ' +
+  'Aussehen aenderst du mit dirkctl anpassen (erst dirkctl anpassen liste). ' +
   'Bei Unklarheit zuerst dirkctl hilfe. Passwoerter tippt der Nutzer immer selbst; Ausschalten und Neustart klickt er selbst. Programme beenden nur nach Rueckfrage.'
 let job = null
 function ask (e, text) {
@@ -185,7 +220,7 @@ let win
 function create () {
   win = new BrowserWindow({
     fullscreen: !process.env.DIRK_SHOT, width: 1440, height: 900, frame: false, backgroundColor: '#05070d', show: false,
-    icon: path.join(__dirname, 'renderer', 'logo.png'),
+    icon: path.join(__dirname, 'renderer', 'img', 'app-icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   })
   win.loadFile(path.join(__dirname, 'renderer', 'index.html'))
@@ -220,6 +255,8 @@ ipcMain.handle('app:open', (e, id) => openApp(id))
 ipcMain.handle('app:icon', (e, id) => appIcon(id))
 ipcMain.handle('weather', () => weather())
 function power (what) {
+  // Probeversion auf Windows: Ausschalten/Neustart beendet nur die App, nicht den PC
+  if (WIN && app.isPackaged && (what === 'off' || what === 'restart')) what = 'leave'
   if (what === 'leave') { if (!WIN) try { fs.writeFileSync('/tmp/dirk-os-quit', '1') } catch {} ; return app.quit() }
   const cmds = WIN ? { off: 'shutdown /s /t 0', restart: 'shutdown /r /t 0', lock: 'rundll32.exe user32.dll,LockWorkStation' }
                    : { off: 'systemctl poweroff', restart: 'systemctl reboot', lock: 'loginctl lock-session' }
@@ -228,9 +265,76 @@ function power (what) {
 ipcMain.handle('power', (e, what) => power(what))
 
 app.whenReady().then(() => {
+  protocol.handle('dirkw', req => {
+    const u = new URL(req.url), id = decodeURIComponent(u.pathname.slice(1)), w = (cfg.custom || {})[id]
+    if (u.hostname !== 'w' || !w) return new Response('Widget nicht gefunden', { status: 404 })
+    return new Response(widgetDoc(w, u.searchParams), { headers: { 'content-type': 'text/html; charset=utf-8', 'content-security-policy': WIDGET_CSP } })
+  })
   create()
+  // Downloads: Link -> Ordner Downloads, mit Fortschritt (siehe downloads.js)
+  const dl = require('./downloads')({ getWin: () => win })
+  ipcMain.handle('sys:dlStart', (e, url) => dl.start(url)); ipcMain.handle('sys:dlState', () => dl.state()); ipcMain.handle('sys:dlCancel', (e, id) => dl.cancel(id))
+
+  // ---- 1.7: Ausschneiden, Bildschirm teilen, Datenschutz, Anpassen ----
+  const send = m => { if (win && !win.isDestroyed()) win.webContents.send('ctl', m) }
+  async function grab () {
+    const d = screen.getPrimaryDisplay(), size = { width: Math.round(d.size.width * d.scaleFactor), height: Math.round(d.size.height * d.scaleFactor) }
+    const s = await desktopCapturer.getSources({ types: ['screen'], thumbnailSize: size })
+    return s[0] ? s[0].thumbnail.toDataURL() : null
+  }
+  // Ausschneiden: erst das Bild machen, dann D.I.R.K. nach vorne holen und den Bereich waehlen lassen
+  async function snip (delay = 0) {
+    if (delay) await new Promise(r => setTimeout(r, Math.min(10, delay) * 1000))
+    const img = await grab(); if (!img || !win) return false
+    send({ snip: { img } }); win.show(); win.focus(); return true
+  }
+  const IMG = /^data:image\/(png|jpeg|webp);base64,[A-Za-z0-9+/=]+$/
+  ipcMain.handle('sys:grab', () => grab())
+  ipcMain.handle('sys:snipAgain', (e, delay) => snip(+delay || 0))
+  ipcMain.handle('sys:clipImage', (e, data) => { if (!IMG.test(data || '')) return false; clipboard.writeImage(nativeImage.createFromDataURL(data)); return true })
+  ipcMain.handle('sys:clipClear', () => { clipboard.clear(); return true })
+  ipcMain.handle('sys:saveImage', async (e, data) => {
+    if (!IMG.test(data || '') || data.length > 60e6) return { ok: false }
+    const dir = path.join(app.getPath('pictures'), 'Bildschirmfotos'); fs.mkdirSync(dir, { recursive: true })
+    const t = new Date(), pad = n => String(n).padStart(2, '0')
+    const p = path.join(dir, `Ausschnitt ${t.getFullYear()}-${pad(t.getMonth() + 1)}-${pad(t.getDate())} ${pad(t.getHours())}-${pad(t.getMinutes())}-${pad(t.getSeconds())}.png`)
+    fs.writeFileSync(p, nativeImage.createFromDataURL(data).toPNG()); return { ok: true, path: p }
+  })
+  // eigenes Hintergrundbild: liegt als Datei im D.I.R.K.-Datenordner, nicht in der Einstellungsdatei
+  const WALL = path.join(app.getPath('userData'), 'hintergrund.txt')
+  ipcMain.handle('sys:wallGet', () => { try { return fs.readFileSync(WALL, 'utf8') } catch { return null } })
+  ipcMain.handle('sys:wallSet', (e, data) => {
+    if (data === null) { try { fs.unlinkSync(WALL) } catch {} return true }
+    if (!IMG.test(data || '') || data.length > 16e6) return false
+    fs.writeFileSync(WALL, data); return true
+  })
+  // Bildschirm teilen (siehe share.js). Bildschirm-Aufnahme fuer WebRTC nur, solange Teilen an ist.
+  const sh = require('./share')({ send })
+  session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
+    if (!sh.status().on || req.frame !== win.webContents.mainFrame) return cb({})
+    desktopCapturer.getSources({ types: ['screen'] }).then(s => cb(s[0] ? { video: s[0] } : {}), () => cb({}))
+  })
+  ipcMain.handle('sys:shareStart', () => sh.start()); ipcMain.handle('sys:shareStop', () => sh.stop()); ipcMain.handle('sys:shareStatus', () => sh.status())
+  ipcMain.handle('sys:shareDecide', (e, o) => sh.decide(o.id, o.ok)); ipcMain.handle('sys:shareKick', (e, id) => sh.kick(id))
+  ipcMain.handle('sys:shareOffer', (e, o) => o && o.offer && o.offer.type === 'offer' && typeof o.offer.sdp === 'string' ? sh.offer(o.id, { type: 'offer', sdp: o.offer.sdp }) : false)
+  // Datenschutz
+  ipcMain.handle('sys:forget', () => { delete cfg.session; saveCfg(); return true })
+  ipcMain.handle('sys:lockSet', (e, min) => {
+    min = Math.max(0, Math.min(120, Math.round(+min || 0))); cfg.lockMin = min; saveCfg()
+    if (WIN) return { ok: true, test: true }
+    const p = spawn('xset', min ? ['s', String(min * 60), String(min * 60)] : ['s', 'off'], { stdio: 'ignore' }); p.on('error', () => {}); return { ok: true }
+  })
+  if (!WIN) { const m = cfg.lockMin ?? 10, p = spawn('xset', m ? ['s', String(m * 60), String(m * 60)] : ['s', 'off'], { stdio: 'ignore' }); p.on('error', () => {}) }
+  // Einstellungen sichern und laden (nur Aussehen und Schreibtisch, keine Gespraeche)
+  const KEEP = ['theme', 'look', 'widgets', 'sizes', 'custom', 'lockMin', 'privacy']
+  ipcMain.handle('sys:cfgExport', () => {
+    const out = { 'D.I.R.K.': app.getVersion() }; for (const k of KEEP) if (cfg[k] !== undefined) out[k] = cfg[k]
+    const p = path.join(app.getPath('documents'), 'D.I.R.K. Einstellungen.json'); fs.writeFileSync(p, JSON.stringify(out, null, 2)); return p
+  })
+  ipcMain.handle('sys:cfgImport', (e, o) => { if (!o || typeof o !== 'object' || !o['D.I.R.K.']) return false; for (const k of KEEP) if (o[k] !== undefined) cfg[k] = o[k]; saveCfg(); return cfg })
+  globalShortcut.register('Super+Shift+S', () => snip()); globalShortcut.register('Control+Alt+S', () => snip())
   // dirkctl: Claude (und das Terminal) koennen das System steuern, siehe ctl.js
-  require('./ctl')({ api: sys.api, listApps, openApp, getWin: () => win, getCfg: () => cfg, power })
+  require('./ctl')({ api: sys.api, listApps, openApp, getWin: () => win, getCfg: () => cfg, dl, snip, share: sh, setCfg: p => { cfg = { ...cfg, ...p }; saveCfg(); return cfg }, power })
   // Strg+Alt+D: D.I.R.K. nach vorne holen
   globalShortcut.register('Control+Alt+D', () => { if (win) { win.show(); win.focus() } })
 })

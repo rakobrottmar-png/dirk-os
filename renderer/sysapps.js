@@ -10,7 +10,7 @@ const APPS = {
   settings: { title: 'Einstellungen', icon: 'gear', w: 980, h: 660,
     mount (root, arg) {
       const S = [['info', 'System', 'cpu'], ['wifi', 'WLAN', 'wifi'], ['bt', 'Bluetooth', 'bt'], ['sound', 'Ton', 'vol'], ['display', 'Bildschirm', 'monitor'],
-        ['design', 'Design', 'brush'], ['clock', 'Datum und Uhrzeit', 'clockS'], ['account', 'Konto', 'user'], ['backup', 'Sicherung', 'shield2'], ['update', 'Updates', 'refresh'], ['about', 'Über D.I.R.K.', 'info']]
+        ['design', 'Design', 'brush'], ['custom', 'Anpassen', 'sliders'], ['clock', 'Datum und Uhrzeit', 'clockS'], ['account', 'Konto', 'user'], ['backup', 'Sicherung', 'shield2'], ['privacy', 'Datenschutz', 'lock'], ['update', 'Updates', 'refresh'], ['about', 'Über D.I.R.K.', 'info']]
       root.innerHTML = `<div class="split"><nav class="side"><input class="field sfind" placeholder="Einstellung suchen"><div class="nav"></div></nav><section class="pane"></section></div>`
       const nav = root.querySelector('.nav'), pane = root.querySelector('.pane')
       let cur = arg || 'info', timer = null
@@ -20,7 +20,7 @@ const APPS = {
       const busy = '<div class="think" style="height:200px"><span class="orb" style="width:22px;height:22px"></span>Lädt …</div>'
       async function go (k) {
         cur = k; clearInterval(timer); drawNav(''); pane.innerHTML = busy; pane.scrollTop = 0
-        const f = P[k]; if (f) await f()
+        const f = P[k] || (typeof EXTRA_PANES === 'function' && EXTRA_PANES({ pane, H, go })[k]); if (f) await f()
       }
       const P = {
         async info () {

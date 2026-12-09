@@ -69,3 +69,6 @@ dbus-user-session
 pipewire-audio
 xserver-xorg-input-libinput
 rsync
+# 1.7: Datenschutz (Firewall, Sicherheitsupdates), xset fuer die Bildschirmsperre
+ufw
+unattended-upgrades
