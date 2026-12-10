@@ -9,6 +9,8 @@ jobs:
     # Kleine Versionen (v1.10.1, v1.10.2 ...) bauen nur das Update-Paket: schnell, ohne alles neu zu machen.
     if: github.event_name == 'workflow_dispatch' || endsWith(github.ref_name, '.0')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v5
       - name: Platz auf dem Cloud-Rechner schaffen
@@ -22,13 +24,20 @@ jobs:
           sudo docker run --rm --privileged -v "$PWD":/src -w /src debian:bookworm sh -c \
             "apt-get update && apt-get install -y live-build debootstrap squashfs-tools xorriso curl && BUILD_DIR=/src/out/build sh distro/build.sh && mv /src/out/build/*.iso /src/out/"
           ls -la out/*.iso
-      - name: ISO hochladen
-        uses: actions/upload-artifact@v4
-        with:
-          name: dirk-os-iso
-          path: out/*.iso
-          retention-days: 14
-          compression-level: 0
+      # Die ISO kommt als Release in dieses (private) Repo, nicht als Artifact:
+      # Artifacts haben ein kleines Speicherlimit (war 10.12.2026 voll), Releases nicht.
+      # Eine Datei darf hoechstens 2 GB haben, darum in Teile zu 1900 MB. Zusammenfuegen am PC: copy /b teil.* dirk-os.iso
+      - name: ISO als Release ablegen
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          # out/ gehoert root (Docker), darum in einen eigenen Ordner schreiben
+          ISO=$(ls "$PWD"/out/*.iso | head -1); R="$RUNNER_TEMP/rel"; mkdir -p "$R"; cd "$R"
+          ls -la "$ISO"; ( cd "$(dirname "$ISO")" && sha256sum "$(basename "$ISO")" ) | sed 's/ .*/  dirk-os.iso/' > dirk-os.iso.sha256
+          split -b 1900M -d -a 2 "$ISO" dirk-os.iso.teil.
+          TAG="iso-$(date +%Y%m%d)-${GITHUB_RUN_NUMBER}"
+          gh release create "$TAG" dirk-os.iso.teil.* dirk-os.iso.sha256 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" \
+            --title "D.I.R.K. ISO ($GITHUB_REF_NAME, Lauf $GITHUB_RUN_NUMBER)" --notes "Teile zusammenfuegen: copy /b dirk-os.iso.teil.00+dirk-os.iso.teil.01 dirk-os.iso (Windows). Pruefsumme in dirk-os.iso.sha256." --prerelease
   update:
     # Update-Paket fuer installierte PCs: nur die fertigen Dateien, ins oeffentliche Repo dirk-os-updates
     runs-on: ubuntu-latest
