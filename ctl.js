@@ -31,6 +31,7 @@ const HELP = `dirkctl – D.I.R.K. steuern
   dirkctl start                       D.I.R.K. nach vorne und Startmenue oeffnen
   dirkctl suche                       Suche fuer Apps, Einstellungen und Claude oeffnen
   dirkctl akku                        Akkustand
+  dirkctl leistung [leise|ausgewogen|leistung]  Leistungsmodus zeigen oder wechseln
   dirkctl benachrichtigung <Text>     kurze Meldung oben rechts
   dirkctl app liste [Suchwort]        installierte Programme
   dirkctl app oeffnen <Name>          Programm starten
@@ -211,6 +212,13 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, se
       case 'start': { const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus() } ui({ start: true }); return 'Startmenue ist offen.' }
       case 'desktop': { const w = getWin(); if (w && !w.isDestroyed()) { w.show(); w.focus() } return 'D.I.R.K. ist vorne.' }
 
+      case 'leistung': {
+        const M = { leise: 'power-saver', ausgewogen: 'balanced', leistung: 'performance' }, N = { 'power-saver': 'Leise', balanced: 'Ausgewogen', performance: 'Leistung' }
+        const want = sub.toLowerCase()
+        if (!want) { const p = await api.perf(); return p.error ? 'Leistungsmodus geht hier nicht.' : 'Leistungsmodus: ' + N[p.mode] + ' (moeglich: ' + p.modes.map(m => N[m].toLowerCase()).join(', ') + ')' }
+        if (!M[want]) return 'Nutze: dirkctl leistung leise|ausgewogen|leistung'
+        const r = await api.perfSet(M[want]); return r.ok ? 'Leistungsmodus: ' + N[M[want]] : (r.err || 'Geht nicht.')
+      }
       case 'akku': {
         const b = await api.battery(); if (b.unsupported) return ONLY_LINUX
         if (b.none) return 'Kein Akku gefunden.'
@@ -382,7 +390,7 @@ module.exports = function startCtl ({ api, listApps, openApp, getWin, getCfg, se
         return `${s} ist jetzt ${s === 'css' ? (v ? 'gesetzt' : 'aus') : v === '' ? 'Standard' : v}.`
       }
       case 'sperren': power('lock'); return 'Bildschirm ist gesperrt.'
-      case 'ausschalten': case 'neustart': ui({ power: true }); return 'Das Ein/Aus-Menue ist offen. Ausschalten oder Neustart klickt der Nutzer selbst.'
+      case 'ausschalten': case 'neustart': case 'windows': ui({ power: true }); return 'Das Ein/Aus-Menue ist offen. Ausschalten oder Neustart klickt der Nutzer selbst.'
     }
     return 'Unbekannter Befehl. ' + HELP
   }

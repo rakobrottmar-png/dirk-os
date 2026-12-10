@@ -1,0 +1,20 @@
+#!/bin/sh
+# D.I.R.K. 1.10: Szenen aus Wallpaper Engine abspielen (linux-wallpaperengine, freies Projekt auf GitHub).
+# Wird beim ISO-Bau aus dem Quellcode gebaut, auf einem festen Stand (Commit), damit jeder Bau gleich ist.
+# Schlaegt etwas fehl, baut die ISO trotzdem weiter: D.I.R.K. zeigt dann von Szenen nur das Vorschaubild.
+# Braucht: die App Wallpaper Engine auf Steam (gekauft und installiert), fuer ihre Grunddateien ("assets").
+LWE_COMMIT=a0ddce586e9ff12e9d31ca6b103f6036cc1b68fe
+DEPS="build-essential cmake git pkg-config libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libgl-dev libglew-dev freeglut3-dev libsdl2-dev liblz4-dev libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libxxf86vm-dev libglm-dev libglfw3-dev libmpv-dev libpulse-dev libfftw3-dev libfreetype-dev libdbus-1-dev zlib1g-dev"
+(
+  set -e
+  apt-get install -y $DEPS
+  rm -rf /tmp/lwe && git clone --recurse-submodules https://github.com/Almamu/linux-wallpaperengine.git /tmp/lwe
+  cd /tmp/lwe && git checkout "$LWE_COMMIT" && git submodule update --init --recursive
+  mkdir -p build && cd build
+  cmake -DCMAKE_BUILD_TYPE=Release ..
+  make -j"$(nproc)"
+  rm -rf /opt/linux-wallpaperengine && cp -r output /opt/linux-wallpaperengine
+  ln -sf /opt/linux-wallpaperengine/linux-wallpaperengine /usr/local/bin/linux-wallpaperengine
+  echo "linux-wallpaperengine gebaut ($LWE_COMMIT)"
+) || echo "Warnung: linux-wallpaperengine nicht gebaut, Szenen zeigen nur ihr Vorschaubild"
+rm -rf /tmp/lwe

@@ -94,3 +94,29 @@ body:not(.dark) *:hover::-webkit-scrollbar-thumb{background-color:rgba(0,0,0,.22
 .batsvg .batfill{fill:currentColor;opacity:.9}.batsvg .battxt{font:700 9.5px/1 "Segoe UI",Inter,system-ui,sans-serif;fill:var(--bg);letter-spacing:-.3px}
 .batsvg.chg .batfill{fill:#30d158;opacity:1}.batsvg.low .batfill{fill:#ff453a;opacity:1}.batsvg.low,.batsvg.chg{color:var(--text)}
 #net{display:inline-flex;align-items:center;gap:5px;cursor:pointer}#net .off{font-size:12px;color:var(--muted)}
+/* Symbole auf dem Schreibtisch: Kachel bleibt, ohne hellen Rand */
+.w.wapp .lg,.w.wapp .tl,.w.wapp .lg.orig{box-shadow:none!important;border:0!important;outline:0!important}
+
+.w.wapp,.w.wapp:hover{border:0!important;outline:0!important;box-shadow:none!important}.dapp:hover{background:none}.dapp:hover .lg,.dapp:hover .tl{transform:scale(1.06)}.dapp .lg,.dapp .tl{transition:transform .2s var(--ease)}
+.qperf{margin:12px 0 6px}.qperf button{padding:7px 4px;text-align:center;justify-content:center;transition:background .2s,color .2s}.qperf button.on{background:var(--accent);color:#fff;box-shadow:none}
+/* 1.10: Wallpaper-Engine-Video hinter allem */
+#wevid,#weimg{position:fixed;inset:0;width:100vw;height:100vh;object-fit:cover;z-index:-1;pointer-events:none;display:none}
+body.wevideo #wevid{display:block}body.wevideo{background:#000!important}body.wevideo::before,body.wevideo::after{display:none!important}
+.wegrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(132px,1fr));gap:10px}
+.wegrid button{position:relative;aspect-ratio:16/10;border-radius:10px;overflow:hidden;background:#111 center/cover;border:2px solid transparent;transition:transform .2s var(--ease),border-color .2s}
+.wegrid button:hover{transform:scale(1.03)}.wegrid button.on{border-color:var(--accent)}
+.wegrid span{position:absolute;left:0;right:0;bottom:0;padding:5px 7px;font-size:11px;color:#fff;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:linear-gradient(transparent,rgba(0,0,0,.75))}
+.wesec{margin-top:22px}
+/* 1.10: Einstellungen in Gruppen wie bei einem echten System */
+.sgt{font-size:12px;font-weight:600;color:var(--muted);margin:22px 4px 8px;letter-spacing:.01em}
+.sg{background:var(--card2);border-radius:12px;padding:0 16px}
+.sg>.rowc{min-height:48px;padding:8px 0}.sg>.rowc:last-child{border-bottom:0}
+.sg>.rowc>span:first-child{flex-direction:column;align-items:flex-start;gap:1px;font-weight:500}
+.sg>.rowc>span:first-child small{font-size:11.5px}
+.sgp{padding:14px 16px}.sgl{cursor:pointer}.sgl:hover>span:first-child{color:var(--accent)}
+.seg.segs{margin:0;min-width:250px;background:rgba(127,127,127,.12)}.seg.segs button{padding:5px 12px;font-size:12.5px;transition:background .18s,color .18s}
+.sgd>summary{cursor:pointer;list-style:none}.sgd>summary::-webkit-details-marker{display:none}.sgd>summary::after{content:'›';display:inline-block;margin-left:6px;transition:transform .2s}.sgd[open]>summary::after{transform:rotate(90deg)}
+.wesec{margin-top:0}.sg .wegrid{padding:12px 0 14px}
+/* Szene laeuft hinter D.I.R.K.: Desktop durchsichtig, nur das Abdunkeln bleibt */
+html:has(body.wescene){background:transparent!important}
+body.wescene{background:rgba(0,0,0,var(--walldim))!important}body.wescene::before,body.wescene::after{display:none!important}body.wescene #weimg,body.wescene #wevid{display:none!important}

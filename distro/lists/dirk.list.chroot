@@ -82,3 +82,13 @@ firmware-brcm80211
 iw
 rfkill
 wireless-regdb
+# 1.10: NVIDIA-Treiber (535, unterstuetzt z. B. RTX 4050 Laptop). Headers, damit DKMS das Modul bauen kann
+linux-headers-amd64
+nvidia-driver
+nvidia-settings
+# 1.10: Leistungsmodus Leise/Ausgewogen/Leistung (statt Medion Control Center)
+power-profiles-daemon
+# 1.10: Dual-Boot, Windows im Startmenue finden
+os-prober
+# 1.10: Compositor fuer Szenen aus Wallpaper Engine
+picom

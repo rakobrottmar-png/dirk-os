@@ -8,7 +8,7 @@ if (process.platform !== 'win32') app.commandLine.appendSwitch('enable-features'
 
 const WIN = process.platform === 'win32'
 // Datenordner bleibt "D.I.R.K. OS", damit Widgets, Kunden, Gewohnheiten und das Claude-Gespraech erhalten bleiben
-app.setPath('userData', path.join(app.getPath('appData'), 'D.I.R.K. OS'))
+app.setPath('userData', process.env.DIRK_USERDATA || path.join(app.getPath('appData'), 'D.I.R.K. OS')) // DIRK_USERDATA nur fuer Tests
 const CFG_FILE = path.join(app.getPath('userData'), 'config.json')
 const DEFAULT_VAULT = WIN ? 'C:\\Users\\Jakob_2\\Documents\\Business D.I.R.K' : path.join(os.homedir(), 'Business D.I.R.K')
 
@@ -24,7 +24,8 @@ const saveCfg = () => { fs.mkdirSync(path.dirname(CFG_FILE), { recursive: true }
 // ---- Eigene Widgets (von Claude gebaut) ----
 // Jedes Widget ist eine kleine Seite unter dirkw://w/<id>. Sie laeuft im Rahmen mit sandbox und
 // strenger Regel: Skripte ja, aber keine fremden Skript-Dateien, kein Zugriff auf D.I.R.K. selbst.
-protocol.registerSchemesAsPrivileged([{ scheme: 'dirkw', privileges: { standard: true, secure: true } }, { scheme: 'dirkbg', privileges: { standard: true, secure: true } }])
+const wallEngine = require('./wallengine')
+protocol.registerSchemesAsPrivileged([{ scheme: 'dirkw', privileges: { standard: true, secure: true } }, { scheme: 'dirkbg', privileges: { standard: true, secure: true } }, wallEngine.scheme])
 const WIDGET_CSP = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: https:; font-src data:; connect-src https:"
 const color = (v, d) => /^(#[0-9a-f]{3,8}|rgba?\([0-9., %]+\))$/i.test(v || '') ? v : d
 function widgetDoc (w, q) {
@@ -240,7 +241,9 @@ function openNote (name) { shell.openExternal('obsidian://open?vault=' + encodeU
 let win
 function create () {
   win = new BrowserWindow({
-    fullscreen: !process.env.DIRK_SHOT, width: 1440, height: 900, frame: false, backgroundColor: '#05070d', show: false,
+    fullscreen: !process.env.DIRK_SHOT, width: 1440, height: 900, frame: false, show: false,
+    // Linux: durchsichtig moeglich (Szenen aus Wallpaper Engine liegen dahinter). Sichtbar wird das nur, wenn eine Szene laeuft.
+    transparent: !WIN, backgroundColor: WIN ? '#05070d' : '#00000000',
     icon: path.join(__dirname, 'renderer', 'img', 'app-icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   })
@@ -281,11 +284,31 @@ function power (what) {
   if (what === 'leave') { if (!WIN) try { fs.writeFileSync('/tmp/dirk-os-quit', '1') } catch {} ; return app.quit() }
   const cmds = WIN ? { off: 'shutdown /s /t 0', restart: 'shutdown /r /t 0', lock: 'rundll32.exe user32.dll,LockWorkStation' }
                    : { off: 'systemctl poweroff', restart: 'systemctl reboot', lock: 'loginctl lock-session' }
+  // Dual-Boot: einmal Windows starten (danach wieder D.I.R.K.). Darf nur genau dieses Skript ohne Passwort (siehe Hook)
+  if (what === 'windows') {
+    if (WIN) return { ok: false, test: true }
+    spawn('sh', ['-c', 'sudo -n /usr/local/sbin/dirk-windows && systemctl reboot'], { detached: true, stdio: 'ignore' }).unref()
+    return { ok: true }
+  }
   if (cmds[what]) spawn(cmds[what], { shell: true, detached: true, stdio: 'ignore' }).unref()
 }
 ipcMain.handle('power', (e, what) => power(what))
+// Groesse von allem (Anpassen): echter Fenster-Zoom, 80 bis 130 %
+ipcMain.handle('sys:zoom', (e, z) => { z = +z; if (z >= 0.5 && z <= 2) e.sender.setZoomFactor(z); return true })
+// Gibt es Windows im Startmenue? (Probe: nur beim Entwickeln zeigen, zum Testen)
+ipcMain.handle('sys:hasWindows', () => {
+  if (WIN) return !app.isPackaged
+  try { return /menuentry '[^']*Windows/.test(fs.readFileSync('/boot/grub/grub.cfg', 'utf8')) } catch { return false }
+})
 
 app.whenReady().then(() => {
+  // Wallpaper Engine: Videos aus dem Steam-Workshop als Hintergrund (siehe wallengine.js)
+  protocol.handle('dirkwe', req => wallEngine.serve(req))
+  ipcMain.handle('sys:weList', () => wallEngine.list())
+  ipcMain.handle('sys:weSelected', () => wallEngine.selected())
+  ipcMain.handle('sys:weScene', (e, o) => wallEngine.sceneStart(o || {})); ipcMain.handle('sys:weSceneStop', () => wallEngine.sceneStop())
+  // App Wallpaper Engine starten (laeuft in Steam, unter Linux ueber Proton)
+  ipcMain.handle('sys:weOpen', () => shell.openExternal('steam://rungameid/431960').then(() => true, () => false))
   protocol.handle('dirkw', req => {
     const u = new URL(req.url), id = decodeURIComponent(u.pathname.slice(1)), w = (cfg.custom || {})[id]
     if (u.hostname !== 'w' || !w) return new Response('Widget nicht gefunden', { status: 404 })
@@ -336,7 +359,10 @@ app.whenReady().then(() => {
   const sh = require('./share')({ send })
   // Updates fuer D.I.R.K. selbst (siehe updater.js)
   const up = require('./updater')({ send })
+  // Wallpaper Engine: Auswahl in der App beobachten, D.I.R.K. zeigt sie dann an
+  wallEngine.watch(send)
   ipcMain.handle('sys:updCheck', () => up.check().then(c => { delete c.m; return c })); ipcMain.handle('sys:updInstall', () => up.install()); ipcMain.handle('sys:updUndo', () => up.undo()); ipcMain.handle('sys:updState', () => up.state()); ipcMain.handle('sys:updRestart', () => up.restart())
+  ipcMain.handle('sys:pkgMissing', () => up.pkgMissing()); ipcMain.handle('sys:pkgInstall', () => up.pkgInstall())
   session.defaultSession.setDisplayMediaRequestHandler((req, cb) => {
     if (!sh.status().on || req.frame !== win.webContents.mainFrame) return cb({})
     desktopCapturer.getSources({ types: ['screen'] }).then(s => cb(s[0] ? { video: s[0] } : {}), () => cb({}))

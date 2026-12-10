@@ -13,7 +13,8 @@ cp "$ROOT/distro/lists/"* config/package-lists/
 cp -r "$ROOT/distro/includes/." config/includes.chroot/
 mkdir -p config/includes.chroot/opt/dirk-os
 # Alle Programmteile von D.I.R.K. (fehlt hier eine Datei, startet das System nicht)
-cp -r "$ROOT/main.js" "$ROOT/preload.js" "$ROOT/package.json" "$ROOT/system.js" "$ROOT/ctl.js" "$ROOT/ctl-path.js" "$ROOT/downloads.js" "$ROOT/share.js" "$ROOT/updater.js" "$ROOT/renderer" "$ROOT/linux" "$ROOT/bin" config/includes.chroot/opt/dirk-os/
+cp -r "$ROOT/main.js" "$ROOT/preload.js" "$ROOT/package.json" "$ROOT/system.js" "$ROOT/ctl.js" "$ROOT/ctl-path.js" "$ROOT/downloads.js" "$ROOT/share.js" "$ROOT/updater.js" "$ROOT/wallengine.js" "$ROOT/renderer" "$ROOT/linux" "$ROOT/bin" config/includes.chroot/opt/dirk-os/
+cp "$ROOT/distro/lists/dirk.list.chroot" config/includes.chroot/opt/dirk-os/linux/pakete.list
 cp "$ROOT/distro/hooks/"* config/hooks/normal/
 chmod +x config/hooks/normal/*
 lb build

@@ -527,6 +527,26 @@ function secSet (o) {
   return { ok: false }
 }
 
+// Leistungsmodus (statt Medion Control Center): power-profiles-daemon, Debian 12 Paket 0.12 (geprueft 10.12.2026).
+// Leise = power-saver, Ausgewogen = balanced, Leistung = performance (nur wenn der Laptop es kann).
+// Unter Windows nur gespielt, die echten Energieeinstellungen bleiben unangetastet.
+const PERF = ['power-saver', 'balanced', 'performance']
+let perfTest = 'balanced'
+async function perf () {
+  if (WIN) return { test: true, mode: perfTest, modes: PERF }
+  const r = await run('powerprofilesctl', ['list'])
+  if (!r.ok) return { error: true }
+  const modes = PERF.filter(m => new RegExp('^[ *]*' + m + ':', 'm').test(r.out))
+  const cur = (r.out.match(/^\s*\*\s*([a-z-]+):/m) || [])[1] || 'balanced'
+  return { mode: cur, modes }
+}
+async function perfSet (mode) {
+  if (!PERF.includes(mode)) return { ok: false }
+  if (WIN) { perfTest = mode; return { ok: true, test: true } }
+  const r = await run('powerprofilesctl', ['set', mode])
+  return { ok: r.ok, err: r.ok ? '' : 'Geht auf diesem Gerät nicht.' }
+}
+
 module.exports = function register (getCfg) {
   const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => fn(...a))
   h('sys:info', info)
@@ -536,6 +556,7 @@ module.exports = function register (getCfg) {
   h('sys:bt', bt); h('sys:btSet', btSet)
   h('sys:sound', sound); h('sys:soundSet', soundSet)
   h('sys:display', display); h('sys:displaySet', displaySet)
+  h('sys:perf', perf); h('sys:perfSet', perfSet)
   h('sys:clock', clock); h('sys:updates', updates); h('sys:updateNow', updateNow); h('sys:passwd', passwd)
   h('fs:places', () => places(getCfg().vault)); h('fs:list', list); h('fs:op', fileOp)
   h('sys:drives', drives); h('sys:storage', () => storage(getCfg().vault)); h('sys:emptyTrash', emptyTrash)
@@ -545,6 +566,6 @@ module.exports = function register (getCfg) {
   h('sys:music', music); h('sys:musicCtl', musicCtl); h('sys:windows', windows); h('sys:windowAct', windowAct)
   h('sys:screenshot', screenshot); h('sys:battery', battery); h('sys:backup', o => backup(o, getCfg().vault))
   // Dieselben Funktionen fuer dirkctl (Claude steuert das System), siehe ctl.js
-  const api = { info, wifi, wifiSet, bt, btSet, sound, soundSet, display, displaySet, procs, kill, store, storeInstall, games, gpuDriver, xcloud, music, musicCtl, windows, windowAct, screenshot, battery, drives, storage: () => storage(getCfg().vault) }
+  const api = { info, wifi, wifiSet, bt, btSet, sound, soundSet, display, displaySet, procs, kill, store, storeInstall, games, gpuDriver, xcloud, music, musicCtl, windows, windowAct, screenshot, battery, drives, perf, perfSet, storage: () => storage(getCfg().vault) }
   return { linuxIcon, api }
 }

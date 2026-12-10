@@ -127,17 +127,23 @@ async function quick (show) {
   ;['#powerMenu', '#wMenu', '#startMenu'].forEach(s => $(s).hidden = true)
   q.hidden = !show; if (!show) return
   q.innerHTML = '<div class="muted small" style="padding:8px">Lädt …</div>'
-  const [wf, sd, dp, b] = await Promise.all([sys('sys:wifi'), sys('sys:sound'), sys('sys:display'), sys('sys:bt')])
+  const [wf, sd, dp, b, pf] = await Promise.all([sys('sys:wifi'), sys('sys:sound'), sys('sys:display'), sys('sys:bt'), sys('sys:perf').catch(() => ({ error: true }))])
+  const PN = { 'power-saver': 'Leise', balanced: 'Ausgewogen', performance: 'Leistung' }
   const cur = wf.nets && wf.nets.find(n => n.active)
   q.innerHTML = `<div class="qg">
       <button class="qt ${wf.on ? 'on' : ''}" data-go="wifi">${icon('wifi', 18)}<span><b>WLAN</b><small>${escH(cur ? cur.ssid : wf.on ? 'Nicht verbunden' : 'Aus')}</small></span></button>
       <button class="qt ${b.on ? 'on' : ''}" data-go="bt">${icon('bt', 18)}<span><b>Bluetooth</b><small>${b.error ? 'Nicht da' : b.on ? (b.devices || []).filter(d => d.connected).length + ' verbunden' : 'Aus'}</small></span></button>
       <button class="qt ${document.body.classList.contains('dark') ? 'on' : ''}" data-t="dark">${icon('moon', 18)}<span><b>Dunkel</b><small>Design</small></span></button>
       <button class="qt" data-go="info">${icon('gear', 18)}<span><b>Alle</b><small>Einstellungen</small></span></button></div>
+    ${pf.error || !(pf.modes || []).length ? '' : `<div class="seg qperf">${pf.modes.map(m => `<button data-pf="${m}" class="${m === pf.mode ? 'on' : ''}">${PN[m]}</button>`).join('')}</div>`}
     ${sd.unsupported || sd.error ? '' : `<label class="sl2">${icon(sd.muted ? 'mute' : 'vol', 17)}<input type="range" min="0" max="100" value="${sd.vol}" data-k="vol"></label>`}
     ${dp.brightness == null ? '' : `<label class="sl2">${icon('sun', 17)}<input type="range" min="5" max="100" value="${dp.brightness}" data-k="br"></label>`}`
   q.querySelectorAll('[data-go]').forEach(x => x.onclick = () => { quick(false); WM.open('settings', x.dataset.go) })
   q.querySelector('[data-t=dark]').onclick = async e => { e.stopPropagation(); await setTheme({ dark: !document.body.classList.contains('dark') }); quick(true) }
+  q.querySelectorAll('[data-pf]').forEach(x => x.onclick = async e => {
+    e.stopPropagation(); const r = await sys('sys:perfSet', x.dataset.pf)
+    if (r.ok) q.querySelectorAll('[data-pf]').forEach(y => y.classList.toggle('on', y === x)); else toast(r.err || 'Geht nicht')
+  })
   const v = q.querySelector('[data-k=vol]'); if (v) v.oninput = () => sys('sys:soundSet', { vol: +v.value })
   const br = q.querySelector('[data-k=br]'); if (br) br.oninput = () => sys('sys:displaySet', { brightness: +br.value })
 }

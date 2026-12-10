@@ -183,7 +183,8 @@ async function loadWall () { WALL = await sys('sys:wallGet'); applyLook() }
 function applyLook () {
   if (!cfg) return
   const L = cfg.look || {}, b = document.body, r = document.documentElement
-  r.style.zoom = L.zoom && L.zoom !== 100 ? L.zoom / 100 : ''
+  // Groesse ueber den echten Zoom des Fensters (CSS-zoom liess unten und rechts Streifen frei)
+  r.style.zoom = ''; const zf = (L.zoom || 100) / 100; if (applyLook.zf !== zf) { applyLook.zf = zf; sys('sys:zoom', zf).catch(() => {}) }
   b.dataset.ecken = L.ecken || 'normal'; b.dataset.schrift = L.schrift || 'standard'
   b.classList.toggle('glas', L.glas === 'an'); b.classList.toggle('noanim', L.animationen === 'aus')
   b.classList.toggle('nodate', L.datum !== 'an'); b.classList.toggle('noclaude', L.claudeleiste === 'aus')
@@ -212,7 +213,7 @@ setTimeout(loadWall, 200)
 // =================== Einstellungen: Datenschutz und Anpassen ===================
 function EXTRA_PANES ({ pane, H, go }) {
   const setLook = async p => { const look = { ...(cfg.look || {}), ...p }; for (const k in p) if (p[k] === '' || p[k] == null) delete look[k]; cfg = await window.os.setCfg({ look }); applyLook() }
-  const pick = (k, opts, cur) => `<div class="pick small2">${opts.map(([v, n]) => `<button class="pk ${cur === v ? 'on' : ''}" data-lk="${k}" data-v="${v}">${n}</button>`).join('')}</div>`
+  const pick = (k, opts, cur) => `<div class="seg segs">${opts.map(([v, n]) => `<button class="${cur === v ? 'on' : ''}" data-lk="${k}" data-v="${v}">${n}</button>`).join('')}</div>`
   return {
     async privacy () {
       const s = await sys('sys:security'), hide = (cfg.privacy || {}).hide !== false
@@ -247,28 +248,27 @@ function EXTRA_PANES ({ pane, H, go }) {
     async custom () {
       const L = cfg.look || {}, bild = (cfg.theme || {}).bg === 'bild'
       const pins = L.pins || ['files', 'settings', 'storage', 'apps', 'downloads', 'claude']
-      pane.innerHTML = H('Anpassen', 'Alles so, wie du es willst. Farben und Hell/Dunkel stehen unter Design.') +
-        `<button class="btn sm ghost" data-go="design" style="margin:-6px 0 10px">${icon('brush', 14)} Zu Farben und Hell/Dunkel</button>
-        <h4 class="h4">Größe von allem</h4><div class="row" style="gap:12px"><input type="range" min="80" max="130" step="5" value="${L.zoom || 100}" data-zoom style="flex:1"><b data-zv>${L.zoom || 100} %</b></div>
-        <h4 class="h4">Ecken</h4>${pick('ecken', [['eckig', 'Eckig'], ['normal', 'Normal'], ['rund', 'Rund']], L.ecken || 'normal')}
-        <h4 class="h4">Schrift</h4>${pick('schrift', [['standard', 'Standard'], ['serif', 'Mit Serifen'], ['mono', 'Wie Code']], L.schrift || 'standard')}
-        <h4 class="h4">Widget-Plätze</h4>${pick('raster', [['kompakt', 'Kompakt'], ['normal', 'Normal'], ['gross', 'Groß']], L.raster || 'normal')}
-        <h4 class="h4">Oberfläche</h4>
-        <div class="rowc"><span><b>Glas-Effekt</b></span>${sw('glas', L.glas === 'an')}</div>
-        <div class="rowc"><span><b>Animationen</b></span>${sw('animationen', L.animationen !== 'aus')}</div>
-        <div class="rowc"><span><b>Uhr mit Sekunden</b></span>${sw('sekunden', L.sekunden === 'an')}</div>
-        <div class="rowc"><span><b>Datum in der Leiste</b></span>${sw('datum', L.datum === 'an')}</div>
-        <div class="rowc"><span><b>Claude-Eingabe unten</b></span>${sw('claudeleiste', L.claudeleiste !== 'aus')}</div>
-        <div class="rowc"><span><b>Eigener Gruß im Widget „Jetzt“</b></span><input class="field" style="width:260px" maxlength="60" data-gruss value="${escH(L.gruss || '')}" placeholder="z. B. Los geht's, Jakob."></div>
-        <h4 class="h4">Hintergrundbild</h4>
-        <div class="row" style="gap:8px;align-items:center"><label class="btn sm ghost">${icon('image', 14)} Bild wählen<input type="file" accept="image/png,image/jpeg,image/webp" data-wall hidden></label>${bild ? '<button class="btn sm ghost" data-a="nowall">Entfernen</button>' : ''}</div>
-        ${bild ? `<div class="row" style="gap:12px;margin-top:10px"><span class="small">Abdunkeln</span><input type="range" min="0" max="80" step="5" value="${L.abdunkeln ?? 35}" data-dim style="flex:1"><b data-dv>${L.abdunkeln ?? 35} %</b></div>` : ''}
-        <h4 class="h4">Im Startmenü angeheftet</h4><div class="pins">${[...Object.entries(APPS).map(([k, A]) => [k, A.title]), ['claude', 'Claude']].map(([k, n]) => `<label class="pinc"><input type="checkbox" value="${k}" ${pins.includes(k) ? 'checked' : ''}> ${escH(n)}</label>`).join('')}</div>
-        <h4 class="h4">Eigenes CSS (für Profis)</h4>
-        <textarea class="field mono" rows="6" data-css spellcheck="false" placeholder="#top { background: #000 }">${escH(L.css || '')}</textarea>
-        <div class="row" style="gap:8px;margin-top:8px"><button class="btn sm" data-a="css">CSS übernehmen</button></div>
-        <h4 class="h4">Sichern und Zurücksetzen</h4>
-        <div class="row" style="gap:8px;flex-wrap:wrap"><button class="btn sm ghost" data-a="exp">${icon('save', 14)} Einstellungen sichern</button><label class="btn sm ghost">${icon('download', 14)} Einstellungen laden<input type="file" accept="application/json,.json" data-imp hidden></label><button class="btn sm ghost red2" data-a="reset">Aussehen zurücksetzen</button></div>
+      pane.innerHTML = H('Anpassen') +
+        `<h4 class="sgt">Aussehen</h4><div class="sg">
+          <div class="rowc"><span>Größe</span><span class="row" style="gap:12px;width:280px"><input type="range" min="80" max="130" step="5" value="${L.zoom || 100}" data-zoom style="flex:1"><b data-zv class="small" style="width:40px;text-align:right">${L.zoom || 100} %</b></span></div>
+          <div class="rowc"><span>Ecken</span>${pick('ecken', [['eckig', 'Eckig'], ['normal', 'Normal'], ['rund', 'Rund']], L.ecken || 'normal')}</div>
+          <div class="rowc"><span>Schrift</span>${pick('schrift', [['standard', 'Standard'], ['serif', 'Serif'], ['mono', 'Code']], L.schrift || 'standard')}</div>
+          <div class="rowc"><span>Widget-Plätze</span>${pick('raster', [['kompakt', 'Kompakt'], ['normal', 'Normal'], ['gross', 'Groß']], L.raster || 'normal')}</div>
+          <div class="rowc sgl" data-go="design"><span>Farben und Hell/Dunkel</span><span class="muted">›</span></div></div>
+        <h4 class="sgt">Oberfläche</h4><div class="sg">
+          <div class="rowc"><span>Glas-Effekt</span>${sw('glas', L.glas === 'an')}</div>
+          <div class="rowc"><span>Animationen</span>${sw('animationen', L.animationen !== 'aus')}</div>
+          <div class="rowc"><span>Uhr mit Sekunden</span>${sw('sekunden', L.sekunden === 'an')}</div>
+          <div class="rowc"><span>Datum in der Leiste</span>${sw('datum', L.datum === 'an')}</div>
+          <div class="rowc"><span>Claude-Eingabe unten</span>${sw('claudeleiste', L.claudeleiste !== 'aus')}</div>
+          <div class="rowc"><span>Gruß</span><input class="field" style="width:240px" maxlength="60" data-gruss value="${escH(L.gruss || '')}" placeholder="Los geht's, Jakob."></div></div>
+        <h4 class="sgt">Hintergrund</h4><div class="sg">
+          <div class="rowc"><span>Eigenes Bild</span><span class="row" style="gap:8px">${bild ? '<button class="btn sm ghost" data-a="nowall">Entfernen</button>' : ''}<label class="btn sm ghost">Wählen<input type="file" accept="image/png,image/jpeg,image/webp" data-wall hidden></label></span></div>
+          <div class="rowc"><span>Abdunkeln</span><span class="row" style="gap:12px;width:280px"><input type="range" min="0" max="80" step="5" value="${L.abdunkeln ?? 35}" data-dim style="flex:1"><b data-dv class="small" style="width:40px;text-align:right">${L.abdunkeln ?? 35} %</b></span></div></div>
+        <h4 class="sgt">Im Startmenü</h4><div class="sg sgp"><div class="pins">${[...Object.entries(APPS).map(([k, A]) => [k, A.title]), ['claude', 'Claude']].map(([k, n]) => `<label class="pinc"><input type="checkbox" value="${k}" ${pins.includes(k) ? 'checked' : ''}> ${escH(n)}</label>`).join('')}</div></div>
+        <details class="sgd"><summary class="sgt">Für Profis</summary><div class="sg sgp">
+          <textarea class="field mono" rows="5" data-css spellcheck="false" placeholder="#top { background: #000 }">${escH(L.css || '')}</textarea>
+          <div class="row" style="gap:8px;margin-top:10px;flex-wrap:wrap"><button class="btn sm" data-a="css">CSS übernehmen</button><span style="flex:1"></span><button class="btn sm ghost" data-a="exp">Sichern</button><label class="btn sm ghost">Laden<input type="file" accept="application/json,.json" data-imp hidden></label><button class="btn sm ghost red2" data-a="reset">Zurücksetzen</button></div></div></details>
         `
       pane.querySelector('[data-go]').onclick = () => go('design')
       const z = pane.querySelector('[data-zoom]'); z.oninput = () => pane.querySelector('[data-zv]').textContent = z.value + ' %'; z.onchange = () => setLook({ zoom: +z.value === 100 ? '' : +z.value })

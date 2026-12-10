@@ -8,6 +8,8 @@ xset s off -dpms 2>/dev/null
 # Umgebung an systemd und dbus weitergeben (Ton, Flatpak-Apps, Portale)
 command -v dbus-update-activation-environment >/dev/null && dbus-update-activation-environment --systemd DISPLAY XAUTHORITY XDG_CURRENT_DESKTOP PATH 2>/dev/null
 openbox &
+# Compositor fuer Durchsicht (Szenen aus Wallpaper Engine liegen hinter dem Desktop)
+command -v picom >/dev/null && picom --config "$APP/linux/picom.conf" -b 2>/dev/null
 # Passwort-Abfragen fuer System-Aktionen (z. B. USB-Stick einbinden, Treiber)
 for a in /usr/lib/policykit-1-gnome/polkit-gnome-authentication-agent-1 /usr/libexec/polkit-gnome-authentication-agent-1; do [ -x "$a" ] && { "$a" & break; }; done
 # Schluesselbund fuer Apps wie Discord, VS Code, Chromium
@@ -33,4 +35,5 @@ while true; do
   sleep 1
 done
 pkill -u "$USER" xbindkeys 2>/dev/null
+pkill -u "$USER" -x linux-wallpaperengine 2>/dev/null; pkill -u "$USER" -x picom 2>/dev/null
 openbox --exit

@@ -3,15 +3,15 @@
 set -e
 # Name des Systems
 cat > /etc/os-release <<OS
-PRETTY_NAME="D.I.R.K. 1.7"
+PRETTY_NAME="D.I.R.K. 1.10"
 NAME="D.I.R.K."
-VERSION_ID="1.7"
-VERSION="1.7"
+VERSION_ID="1.10"
+VERSION="1.10"
 ID=dirk
 ID_LIKE=debian
 HOME_URL="https://github.com/rakobrottmar-png"
 OS
-echo "D.I.R.K. 1.7 \n \l" > /etc/issue
+echo "D.I.R.K. 1.10 \n \l" > /etc/issue
 echo dirk > /etc/hostname
 # Deutsch als Sprache und Tastatur
 sed -i 's/^# *de_DE.UTF-8/de_DE.UTF-8/' /etc/locale.gen && locale-gen
@@ -28,14 +28,29 @@ npm install -g @anthropic-ai/claude-code
 V=$(curl -fsSL https://api.github.com/repos/obsidianmd/obsidian-releases/releases/latest | grep -o '"tag_name": *"v[^"]*"' | grep -o '[0-9.]*[0-9]')
 curl -fsSL -o /tmp/obsidian.deb "https://github.com/obsidianmd/obsidian-releases/releases/download/v$V/obsidian_${V}_amd64.deb" && apt-get install -y /tmp/obsidian.deb || true
 rm -f /tmp/obsidian.deb
-# Startmenue heisst D.I.R.K. Nur D.I.R.K., kein Windows-Eintrag
+# Startmenue heisst D.I.R.K. Dual-Boot (Entscheidung 10.12.2026): Windows wird gefunden (os-prober)
+# und steht als zweiter Eintrag da. 5 Sekunden Zeit zum Waehlen, sonst startet D.I.R.K.
+# GRUB_DEFAULT=saved: damit "Neustart in Windows" (grub-reboot) genau einmal Windows startet.
 mkdir -p /etc/default/grub.d
 cat > /etc/default/grub.d/dirk.cfg <<GRUB
 GRUB_DISTRIBUTOR="D.I.R.K."
-GRUB_DISABLE_OS_PROBER=true
-GRUB_TIMEOUT=0
+GRUB_DISABLE_OS_PROBER=false
+GRUB_DEFAULT=saved
+GRUB_TIMEOUT=5
+GRUB_TIMEOUT_STYLE=menu
 GRUB_BACKGROUND=""
 GRUB
+# "Neustart in Windows" ohne Passwort, aber nur genau dieser eine Befehl
+cat > /usr/local/sbin/dirk-windows <<'WIN'
+#!/bin/sh
+# Startet beim naechsten Mal einmal Windows (danach wieder D.I.R.K.)
+E=$(grep -o "menuentry '[^']*Windows[^']*'" /boot/grub/grub.cfg | head -1 | cut -d"'" -f2)
+[ -n "$E" ] || { echo "Kein Windows gefunden"; exit 1; }
+grub-reboot "$E"
+WIN
+chmod 755 /usr/local/sbin/dirk-windows
+echo '%sudo ALL=(root) NOPASSWD: /usr/local/sbin/dirk-windows' > /etc/sudoers.d/dirk-windows
+chmod 440 /etc/sudoers.d/dirk-windows
 # App-Laden: Flathub als Quelle
 flatpak remote-add --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo || true
 # Profilbild auf dem Anmeldebildschirm fuer neue Benutzer
@@ -62,4 +77,8 @@ cat > /etc/apt/apt.conf.d/20auto-upgrades <<'APT'
 APT::Periodic::Update-Package-Lists "1";
 APT::Periodic::Unattended-Upgrade "1";
 APT
+# NVIDIA: Modul fuer jeden Kernel im Abbild bauen (falls DKMS es beim Installieren nicht getan hat).
+# Schlaegt das fehl, startet das System trotzdem, dann laeuft alles ueber die Intel/AMD-Grafik.
+for k in /lib/modules/*; do dkms autoinstall -k "$(basename "$k")" || echo "Warnung: NVIDIA-Modul fuer $k nicht gebaut"; done
+# Akku: Ab Ampere (RTX 30/40) schaltet der Treiber die RTX selbst ab, wenn sie nichts tut (Standard 0x03, NVIDIA README 535 Kap. 22)
 sed -i 's/^#\?EXTRA_GROUPS=.*/EXTRA_GROUPS="audio video bluetooth plugdev netdev"/; s/^#\?ADD_EXTRA_GROUPS=.*/ADD_EXTRA_GROUPS=1/' /etc/adduser.conf

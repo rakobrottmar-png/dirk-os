@@ -45,6 +45,14 @@ async function drawDirkUpd (box) {
     if (!c.available) { st.textContent = 'Aktuell'; return }
     st.textContent = 'Version ' + c.latest + ' ist da' + (c.notes ? ': ' + c.notes : ''); bt.textContent = s.test ? 'Nur im echten D.I.R.K.' : 'Aktualisieren'; bt.disabled = !!s.test; bt.dataset.go = '1'
   }
+  // Systemteile, die mit einem Update neu dazugekommen sind
+  const miss = (await sys('sys:pkgMissing') || []).filter(p => !(cfg.pkgSkip || []).includes(p))
+  if (miss.length) {
+    box.insertAdjacentHTML('beforeend', `<div class="card2 row" data-pk style="gap:14px;margin-top:10px"><div style="flex:1"><b>Neue Systemteile</b><div class="muted small">${miss.length > 3 ? miss.length + ' Pakete' : miss.map(escH).join(', ')}</div></div><button class="btn sm ghost" data-a="pkno">Nicht jetzt</button><button class="btn sm" data-a="pkgo">Installieren</button></div>`)
+    const card = box.querySelector('[data-pk]')
+    card.querySelector('[data-a=pkgo]').onclick = async () => { const r = await sys('sys:pkgInstall'); card.querySelector('.small').textContent = r.ok ? 'Läuft im Terminal. Danach neu starten.' : r.err }
+    card.querySelector('[data-a=pkno]').onclick = async () => { cfg = await window.os.setCfg({ pkgSkip: [...new Set([...(cfg.pkgSkip || []), ...miss])] }); card.remove() }
+  }
   const u = box.querySelector('[data-a=undo]'); if (u) u.onclick = async () => {
     if (!await dialog({ title: 'Zur vorherigen Version?', text: 'D.I.R.K. startet danach neu.', ok: 'Zurück' })) return
     await sys('sys:updUndo'); sys('sys:updRestart')
@@ -52,5 +60,6 @@ async function drawDirkUpd (box) {
 }
 window.os.onCtl(m => {
   if (m.upd) { const b = document.querySelector('#dupd [data-bar] i'), st = document.querySelector('#dupd [data-st]'); if (b && m.upd.total) b.style.width = Math.round(m.upd.got / m.upd.total * 100) + '%'; if (st && m.upd.phase === 'einspielen') st.textContent = 'Wird eingespielt …' }
+  if (m.pkgAvail) { const n = m.pkgAvail.pkgs.filter(p => !(cfg.pkgSkip || []).includes(p)); const k = n.join(' '); if (n.length && cfg.pkgSeen !== k) { notice('Neue Systemteile für D.I.R.K. Einstellungen → Updates.'); window.os.setCfg({ pkgSeen: k }).then(c => cfg = c) } }
   if (m.updAvail && cfg.updSeen !== m.updAvail.version) { notice('Update auf D.I.R.K. ' + m.updAvail.version + ' ist da. Einstellungen → Updates.'); window.os.setCfg({ updSeen: m.updAvail.version }).then(c => cfg = c) }
 })

@@ -66,8 +66,30 @@ module.exports = function updater ({ send }) {
     const cur = path.join(ROOT, 'app'), running = app.getAppPath()
     return { version: app.getVersion(), fromUpdate: running.startsWith(ROOT), canUndo: !WIN && (fs.existsSync(cur) || fs.existsSync(path.join(ROOT, 'prev'))), test: WIN }
   }
+  // Systemteile: ein Update bringt seine Paketliste mit (linux/pakete.list = Paketliste der ISO).
+  // Fehlt davon etwas auf dem PC, bietet D.I.R.K. es an. Installiert wird nur sichtbar im Terminal, Passwort tippt der Nutzer.
+  const PKG = /^[a-z0-9][a-z0-9+.-]{1,80}$/
+  function pkgList () {
+    let t = ''; try { t = fs.readFileSync(path.join(app.getAppPath(), 'linux', 'pakete.list'), 'utf8') } catch { return [] }
+    return [...new Set(t.split(/\r?\n/).map(l => l.replace(/#.*/, '').trim()).filter(l => PKG.test(l)))]
+  }
+  function pkgMissing () {
+    if (WIN) return Promise.resolve([])
+    const want = pkgList(); if (!want.length) return Promise.resolve([])
+    return new Promise(res => {
+      let out = ''; const p = spawn('dpkg-query', ['-W', '-f=${Package} ${db:Status-Abbrev}\n', ...want], { stdio: ['ignore', 'pipe', 'ignore'] })
+      p.stdout.on('data', d => { out += d }); p.on('error', () => res([]))
+      p.on('close', () => { const ok = new Set(out.split('\n').filter(l => / ii/.test(l)).map(l => l.split(' ')[0])); res(want.filter(x => !ok.has(x))) })
+    })
+  }
+  async function pkgInstall () {
+    const miss = await pkgMissing(); if (!miss.length) return { ok: false, err: 'Alles da.' }
+    const p = spawn('x-terminal-emulator', ['-e', 'sh', '-c', 'echo "Neue Systemteile fuer D.I.R.K.: $*"; echo "Dein Passwort eingeben:"; sudo apt update && sudo apt install -y "$@" && echo && echo "Fertig. Am besten einmal neu starten."; echo "Enter zum Schliessen."; read x', 'x', ...miss], { detached: true, stdio: 'ignore' })
+    p.on('error', () => {}); p.unref(); return { ok: true, pkgs: miss }
+  }
   // einmal am Tag nachsehen, nur Bescheid geben, nie von selbst installieren
   const auto = async () => { const c = await check(); if (c.ok && c.available) send({ updAvail: { version: c.latest } }) }
-  setTimeout(auto, 90e3); setInterval(auto, 24 * 3600e3)
-  return { check, install, undo, state, restart: () => app.exit(0) }
+  const autoPkg = async () => { const m = await pkgMissing(); if (m.length) send({ pkgAvail: { pkgs: m } }) }
+  setTimeout(auto, 90e3); setInterval(auto, 24 * 3600e3); setTimeout(autoPkg, 60e3)
+  return { check, install, undo, state, restart: () => app.exit(0), pkgMissing, pkgInstall }
 }
