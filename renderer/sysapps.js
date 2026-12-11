@@ -9,8 +9,8 @@ const APPS = {
   // ================= Einstellungen =================
   settings: { title: 'Einstellungen', icon: 'gear', w: 980, h: 660,
     mount (root, arg) {
-      const S = [['info', 'System', 'cpu'], ['wifi', 'WLAN', 'wifi'], ['bt', 'Bluetooth', 'bt'], ['sound', 'Ton', 'vol'], ['display', 'Bildschirm', 'monitor'], ['gpu', 'Grafik', 'monitor'],
-        ['design', 'Design', 'brush'], ['custom', 'Anpassen', 'sliders'], ['clock', 'Datum und Uhrzeit', 'clockS'], ['account', 'Konto', 'user'], ['backup', 'Sicherung', 'shield2'], ['privacy', 'Datenschutz', 'lock'], ['update', 'Updates', 'refresh'], ['about', 'Über D.I.R.K.', 'info']]
+      const S = [['info', 'System', 'cpu'], ['wifi', 'WLAN', 'wifi'], ['bt', 'Bluetooth', 'bt'], ['sound', 'Ton', 'vol'], ['display', 'Bildschirm', 'monitor'], ['gpu', 'Grafik', 'monitor'], ['power', 'Energie', 'power'],
+        ['design', 'Design', 'brush'], ['custom', 'Anpassen', 'sliders'], ['clock', 'Datum und Uhrzeit', 'clockS'], ['account', 'Konto', 'user'], ['backup', 'Sicherung', 'shield2'], ['restore', 'Sicherungspunkte', 'refresh'],['privacy', 'Datenschutz', 'lock'], ['update', 'Updates', 'refresh'], ['about', 'Über D.I.R.K.', 'info']]
       root.innerHTML = `<div class="split"><nav class="side"><input class="field sfind" placeholder="Einstellung suchen"><div class="nav"></div></nav><section class="pane"></section></div>`
       const nav = root.querySelector('.nav'), pane = root.querySelector('.pane')
       let cur = arg || 'info', timer = null

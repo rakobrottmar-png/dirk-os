@@ -120,3 +120,6 @@ body.wevideo #wevid{display:block}body.wevideo{background:#000!important}body.we
 /* Szene laeuft hinter D.I.R.K.: Desktop durchsichtig, nur das Abdunkeln bleibt */
 html:has(body.wescene){background:transparent!important}
 body.wescene{background:rgba(0,0,0,var(--walldim))!important}body.wescene::before,body.wescene::after{display:none!important}body.wescene #weimg,body.wescene #wevid{display:none!important}
+/* Desktop-Symbole: auch mit Glas-Effekt kein Kasten (body.glas .w war staerker) */
+/* :is(...,#_) hebt die Gewichtung auf die der Glas-Regel (die #top enthaelt), .glas.glas macht sie staerker */
+body.glas.glas :is(.w.wapp,#_),body.glas.glas :is(.w.wapp:hover,#_),body .w.wapp:hover{background:none!important;backdrop-filter:none!important;box-shadow:none!important;border:0!important}

@@ -6,7 +6,9 @@ const path = require('path'), fs = require('fs'), fsp = fs.promises, os = requir
 const { execFile, spawn } = require('child_process')
 
 const WIN = process.platform === 'win32'
-const run = (cmd, args, timeout = 8000) => new Promise(res => execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 16e6 }, (err, out, eo) =>
+// nmcli antwortet sonst auf Deutsch ("ja" statt "yes"): dann stand oben faelschlich "Offline" (1.12)
+const runEnv = cmd => cmd === 'nmcli' ? { ...process.env, LC_ALL: 'C' } : process.env
+const run = (cmd, args, timeout = 8000) => new Promise(res => execFile(cmd, args, { timeout, windowsHide: true, maxBuffer: 16e6, env: runEnv(cmd) }, (err, out, eo) =>
   res({ ok: !err, out: String(out || ''), err: String(eo || (err && err.message) || '').trim() })))
 const ps = cmd => run('powershell.exe', ['-NoProfile', '-NonInteractive', '-Command', cmd], 12000)
 const nope = { unsupported: true }
@@ -165,7 +167,11 @@ async function updates () {
   const f = await run('flatpak', ['remote-ls', '--updates', '--columns=application'], 30000)
   return { apt, flatpak: f.ok ? f.out.split('\n').filter(Boolean).length : 0 }
 }
-function updateNow () { return terminal(['sh', '-c', 'echo "D.I.R.K. wird aktualisiert. Dein Passwort eingeben:"; sudo apt update && sudo apt full-upgrade; flatpak update; echo; echo "Fertig. Fenster mit Enter schliessen."; read x']) }
+// 1.11: vor dem Update ein Sicherungspunkt, wenn Timeshift da ist und es nicht abgeschaltet wurde
+function updateNow (snap = true) {
+  const pre = snap ? 'if command -v timeshift >/dev/null; then echo "Lege Sicherungspunkt an ..."; sudo timeshift --create --comments "Vor Update" --snapshot-device "$(findmnt -no SOURCE /)" >/dev/null 2>&1 && echo "Sicherungspunkt fertig." || echo "Sicherungspunkt ging nicht, Update laeuft trotzdem."; fi; ' : ''
+  return terminal(['sh', '-c', 'echo "D.I.R.K. wird aktualisiert. Dein Passwort eingeben:"; sudo true && ' + '{ ' + pre + 'sudo apt update && sudo apt full-upgrade; }; flatpak update; echo; echo "Fertig. Fenster mit Enter schliessen."; read x'])
+}
 function passwd () { return terminal(['sh', '-c', 'echo "Passwort aendern:"; passwd; echo "Enter zum Schliessen"; read x']) }
 
 // ---------- Dateien ----------
@@ -547,6 +553,63 @@ async function perfSet (mode) {
   return { ok: r.ok, err: r.ok ? '' : 'Geht auf diesem Gerät nicht.' }
 }
 
+// ---------- 1.11: Energie (Netzschalter, Zuklappen) ----------
+// systemd-logind liest /etc/systemd/logind.conf.d/*.conf. Aendern im sichtbaren Terminal, Passwort tippt der Nutzer.
+// Gilt ab dem naechsten Neustart (logind wird nicht im laufenden Betrieb neu gestartet, das wuerde die Sitzung beenden).
+const LOGIND_DROP = '/etc/systemd/logind.conf.d/dirk.conf'
+const POWER_ACT = ['suspend', 'poweroff', 'ignore']
+let powerTest = { key: 'poweroff', lid: 'suspend', lidAc: 'suspend' }
+function powerCfg () {
+  if (WIN) return { test: true, ...powerTest }
+  const read = f => { try { return fs.readFileSync(f, 'utf8') } catch { return '' } }
+  const t = read('/etc/systemd/logind.conf') + '\n' + read(LOGIND_DROP)
+  const get = (k, d) => { const m = [...t.matchAll(new RegExp('^\\s*' + k + '=(\\w+)', 'gm'))]; return m.length ? m[m.length - 1][1] : d }
+  const lid = get('HandleLidSwitch', 'suspend')
+  return { key: get('HandlePowerKey', 'poweroff'), lid, lidAc: get('HandleLidSwitchExternalPower', lid) }
+}
+function powerCfgSet (o) {
+  const cur = powerCfg(), ok = x => POWER_ACT.includes(x)
+  const v = { key: ok(cur.key) ? cur.key : 'poweroff', lid: ok(cur.lid) ? cur.lid : 'suspend', lidAc: ok(cur.lidAc) ? cur.lidAc : 'suspend' }
+  for (const k of ['key', 'lid', 'lidAc']) if (o && o[k] !== undefined) { if (!ok(o[k])) return { ok: false }; v[k] = o[k] }
+  if (WIN) { powerTest = v; return { ok: true, test: true } }
+  const conf = `[Login]\\nHandlePowerKey=${v.key}\\nHandleLidSwitch=${v.lid}\\nHandleLidSwitchExternalPower=${v.lidAc}\\n`
+  return { ok: terminal(['sh', '-c', `echo "Energie-Einstellung speichern. Dein Passwort eingeben:"; sudo mkdir -p /etc/systemd/logind.conf.d && printf '${conf}' | sudo tee ${LOGIND_DROP} >/dev/null && echo "Gespeichert. Gilt ab dem naechsten Neustart."; echo; echo "Enter zum Schliessen."; read x`]) }
+}
+
+// ---------- 1.11: Sicherungspunkte (Timeshift, rsync-Modus auf der Systempartition) ----------
+const TS_DIR = '/timeshift/snapshots', TS_NAME = /^\d{4}-\d\d-\d\d_\d\d-\d\d-\d\d$/
+let restoreTest = [{ name: '2026-12-10_21-00-00', note: 'Vor Update' }]
+function restorePts () {
+  if (WIN) return { test: true, installed: true, list: restoreTest }
+  if (!fs.existsSync('/usr/bin/timeshift')) return { installed: false }
+  let names
+  try { names = fs.readdirSync(TS_DIR).filter(n => TS_NAME.test(n)) } catch { return { installed: true, list: fs.existsSync('/timeshift') ? null : [] } }
+  const list = names.sort().reverse().map(name => {
+    let note = ''; try { note = JSON.parse(fs.readFileSync(path.join(TS_DIR, name, 'info.json'), 'utf8')).comments || '' } catch {}
+    return { name, note }
+  })
+  return { installed: true, list }
+}
+async function restoreAct (o) {
+  const act = o && o.act, end = '; echo; echo "Enter zum Schliessen."; read x'
+  if (WIN) {
+    if (act === 'create') { const d = new Date(), p = n => String(n).padStart(2, '0'); restoreTest.unshift({ name: `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}_${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`, note: 'D.I.R.K.' }) }
+    if (act === 'delete') restoreTest = restoreTest.filter(x => x.name !== o.name)
+    return { ok: true, test: true }
+  }
+  if (act === 'install') return { ok: terminal(['sh', '-c', 'echo "Sicherungspunkte einrichten (Timeshift). Dein Passwort eingeben:"; sudo apt update && sudo apt install -y timeshift && echo "Fertig."' + end]) }
+  if (act === 'create') {
+    const dev = (await run('findmnt', ['-no', 'SOURCE', '/'])).out.trim()
+    if (!/^\/dev\/[\w/.-]+$/.test(dev)) return { ok: false }
+    return { ok: terminal(['sh', '-c', 'echo "Sicherungspunkt anlegen (beim ersten Mal ein paar Minuten). Dein Passwort eingeben:"; sudo timeshift --create --comments "D.I.R.K." --snapshot-device "$1"' + end, 'x', dev]) }
+  }
+  if ((act === 'restore' || act === 'delete') && TS_NAME.test(o.name || '')) {
+    const txt = act === 'restore' ? 'Zurueck zum Stand $1. Danach startet der PC neu.' : 'Sicherungspunkt $1 loeschen.'
+    return { ok: terminal(['sh', '-c', `echo "${txt} Dein Passwort eingeben:"; sudo timeshift --${act} --snapshot "$1"` + end, 'x', o.name]) }
+  }
+  return { ok: false }
+}
+
 module.exports = function register (getCfg) {
   const h = (ch, fn) => ipcMain.handle(ch, (e, ...a) => fn(...a))
   h('sys:info', info)
@@ -557,7 +620,8 @@ module.exports = function register (getCfg) {
   h('sys:sound', sound); h('sys:soundSet', soundSet)
   h('sys:display', display); h('sys:displaySet', displaySet)
   h('sys:perf', perf); h('sys:perfSet', perfSet)
-  h('sys:clock', clock); h('sys:updates', updates); h('sys:updateNow', updateNow); h('sys:passwd', passwd)
+  h('sys:clock', clock); h('sys:updates', updates); h('sys:updateNow', () => updateNow(getCfg().restoreAuto !== false)); h('sys:passwd', passwd)
+  h('sys:powerCfg', powerCfg); h('sys:powerCfgSet', powerCfgSet); h('sys:restorePts', restorePts); h('sys:restoreAct', restoreAct)
   h('fs:places', () => places(getCfg().vault)); h('fs:list', list); h('fs:op', fileOp)
   h('sys:drives', drives); h('sys:storage', () => storage(getCfg().vault)); h('sys:emptyTrash', emptyTrash)
   h('sys:procs', procs); h('sys:kill', kill)

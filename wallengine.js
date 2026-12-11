@@ -101,8 +101,22 @@ const has = (cmd, args) => { try { execFileSync(cmd, args, { stdio: 'ignore', ti
 function screenName () {
   try { const o = String(execFileSync('xrandr', ['--listmonitors'], { timeout: 3000 })); const m = /\+\*?(\S+)\s/.exec(o.split(/\r?\n/)[1] || ''); return m ? m[1] : '' } catch { return '' }
 }
+// Windows (Probe): die echte App Wallpaper Engine malt die Szene auf den Windows-Desktop, D.I.R.K. wird durchsichtig.
+// Steuerung laut Anleitung von Wallpaper Engine: wallpaper64.exe -control openWallpaper -file <Pfad> (help.wallpaperengine.io, Command Line Controls)
+function weExe () { for (const r of steamRoots()) { const e = path.join(r, 'steamapps', 'common', 'wallpaper_engine', 'wallpaper64.exe'); if (fs.existsSync(e)) return e } return null }
+const weRunning = () => { try { return /wallpaper(32|64)\.exe/i.test(String(execFileSync('tasklist', ['/FI', 'IMAGENAME eq wallpaper64.exe', '/NH'], { timeout: 4000, windowsHide: true }))) } catch { return false } }
+let winScene = ''
+function sceneStartWin (id) {
+  const exe = weExe(); if (!exe) return { ok: false, err: 'Wallpaper Engine fehlt' }
+  let proj = null; for (const d of workshopDirs()) { const p = path.join(d, String(id), 'project.json'); if (fs.existsSync(p)) proj = p }
+  if (!proj) return { ok: false, err: 'Szene nicht gefunden' }
+  const run = args => { const p = spawn(exe, args, { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => {}); p.unref() }
+  const send = () => { run(['-control', 'openWallpaper', '-file', proj]); setTimeout(() => run(['-control', 'play']), 1500) }
+  if (weRunning()) send(); else { run([]); setTimeout(send, 6000) }
+  winScene = String(id); return { ok: true }
+}
 function sceneStart ({ id, fps }) {
-  if (WIN) return { ok: false, err: 'Szenen laufen nur im echten D.I.R.K.' }
+  if (WIN) return /^\d{1,20}$/.test(String(id)) ? sceneStartWin(id) : { ok: false }
   if (!/^\d{1,20}$/.test(String(id))) return { ok: false }
   if (!fs.existsSync(LWE)) return { ok: false, err: 'Szenen-Programm fehlt.' }
   if (!has('pgrep', ['-x', 'picom'])) return { ok: false, err: 'Compositor läuft nicht.' }
@@ -119,7 +133,9 @@ function sceneStart ({ id, fps }) {
   const me = scene; me.on('exit', () => { if (scene === me) { scene = null; sceneKey = '' } }); me.on('error', () => {})
   return { ok: true }
 }
-function sceneStop () { if (scene) { try { scene.kill() } catch {} scene = null; sceneKey = '' } return true }
+function sceneStop () {
+  if (WIN && winScene) { winScene = ''; const exe = weExe(); if (exe) { const p = spawn(exe, ['-control', 'pause'], { detached: true, stdio: 'ignore', windowsHide: true }); p.on('error', () => {}); p.unref() } return true }
+ if (scene) { try { scene.kill() } catch {} scene = null; sceneKey = '' } return true }
 process.on('exit', sceneStop)
 
 module.exports = { list, serve, selected, watch, sceneStart, sceneStop, scheme: { scheme: 'dirkwe', privileges: { standard: true, secure: true, stream: true, supportFetchAPI: true } } }

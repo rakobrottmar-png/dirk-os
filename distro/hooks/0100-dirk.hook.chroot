@@ -3,15 +3,15 @@
 set -e
 # Name des Systems
 cat > /etc/os-release <<OS
-PRETTY_NAME="D.I.R.K. 1.10"
+PRETTY_NAME="D.I.R.K. 1.12"
 NAME="D.I.R.K."
-VERSION_ID="1.10"
-VERSION="1.10"
+VERSION_ID="1.12"
+VERSION="1.12"
 ID=dirk
 ID_LIKE=debian
 HOME_URL="https://github.com/rakobrottmar-png"
 OS
-echo "D.I.R.K. 1.10 \n \l" > /etc/issue
+echo "D.I.R.K. 1.12 \n \l" > /etc/issue
 echo dirk > /etc/hostname
 # Deutsch als Sprache und Tastatur
 sed -i 's/^# *de_DE.UTF-8/de_DE.UTF-8/' /etc/locale.gen && locale-gen
@@ -30,10 +30,12 @@ curl -fsSL -o /tmp/obsidian.deb "https://github.com/obsidianmd/obsidian-releases
 rm -f /tmp/obsidian.deb
 # Startmenue heisst D.I.R.K. Dual-Boot (Entscheidung 10.12.2026): Windows wird gefunden (os-prober)
 # und steht als zweiter Eintrag da. 5 Sekunden Zeit zum Waehlen, sonst startet D.I.R.K.
+# GRUB_DISTRIBUTOR muss "Debian" bleiben: das signierte GRUB (Secure Boot) sucht fest in \EFI\debian\.
+# Mit "D.I.R.K." landete es am 11.12.2026 im grub>-Befehlsfenster (Ordner hiess \EFI\d.i.r.k).
 # GRUB_DEFAULT=saved: damit "Neustart in Windows" (grub-reboot) genau einmal Windows startet.
 mkdir -p /etc/default/grub.d
 cat > /etc/default/grub.d/dirk.cfg <<GRUB
-GRUB_DISTRIBUTOR="D.I.R.K."
+GRUB_DISTRIBUTOR="Debian"
 GRUB_DISABLE_OS_PROBER=false
 GRUB_DEFAULT=saved
 GRUB_TIMEOUT=5

@@ -8,7 +8,7 @@ const root = path.join(__dirname, '..')
 const pkg = require(path.join(root, 'package.json'))
 const out = path.join(root, 'dist-win', 'D.I.R.K. Probe')
 const dist = path.join(root, 'node_modules', 'electron', 'dist')
-const APP_FILES = ['main.js', 'preload.js', 'package.json', 'system.js', 'ctl.js', 'ctl-path.js', 'downloads.js', 'share.js', 'updater.js', 'wallengine.js', 'renderer', 'bin']
+const APP_FILES = ['main.js', 'preload.js', 'package.json', 'system.js', 'ctl.js', 'ctl-path.js', 'downloads.js', 'share.js', 'updater.js', 'wallengine.js', 'linux-look.js', 'renderer', 'bin']
 
 // Erst umbenennen: klappt das nicht, ist die Probe gerade offen. Dann nichts loeschen und abbrechen.
 if (fs.existsSync(out)) {

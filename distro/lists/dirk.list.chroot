@@ -92,3 +92,5 @@ power-profiles-daemon
 os-prober
 # 1.10: Compositor fuer Szenen aus Wallpaper Engine
 picom
+# 1.11: Sicherungspunkte vor Updates (Debian 12 Paket 22.11.2, geprueft 11.12.2026)
+timeshift

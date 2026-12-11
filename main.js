@@ -242,8 +242,9 @@ let win
 function create () {
   win = new BrowserWindow({
     fullscreen: !process.env.DIRK_SHOT, width: 1440, height: 900, frame: false, show: false,
-    // Linux: durchsichtig moeglich (Szenen aus Wallpaper Engine liegen dahinter). Sichtbar wird das nur, wenn eine Szene laeuft.
-    transparent: !WIN, backgroundColor: WIN ? '#05070d' : '#00000000',
+    // Durchsichtig moeglich: Szenen aus Wallpaper Engine liegen dahinter (Linux: linux-wallpaperengine, Windows: die echte App).
+    // Sichtbar wird das nur, wenn eine Szene laeuft, sonst ist der Desktop wie immer deckend.
+    transparent: true, backgroundColor: '#00000000',
     icon: path.join(__dirname, 'renderer', 'img', 'app-icon.png'),
     webPreferences: { preload: path.join(__dirname, 'preload.js'), contextIsolation: true }
   })
@@ -302,6 +303,8 @@ ipcMain.handle('sys:hasWindows', () => {
 })
 
 app.whenReady().then(() => {
+  // 1.12: Fensterrahmen und App-Design im D.I.R.K.-Stil, Apps aus dem Netz per Klick installieren (nur Linux)
+  require('./linux-look').apply().catch(() => {})
   // Wallpaper Engine: Videos aus dem Steam-Workshop als Hintergrund (siehe wallengine.js)
   protocol.handle('dirkwe', req => wallEngine.serve(req))
   ipcMain.handle('sys:weList', () => wallEngine.list())

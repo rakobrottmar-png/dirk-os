@@ -17,7 +17,7 @@ async function netDraw () {
   const n = await sys('sys:netNow').catch(() => null), el = $('#net'); if (!el) return
   if (n && n.type === 'wifi') { el.innerHTML = wifiSvg(n.signal >= 70 ? 3 : n.signal >= 40 ? 2 : 1); el.title = n.ssid + ' · ' + n.signal + ' %' }
   else if (n && n.type === 'lan') { el.innerHTML = icon('monitor', 15); el.title = 'Kabel verbunden' }
-  else if (navigator.onLine && (!n || n.unsupported)) { el.innerHTML = wifiSvg(3); el.title = 'Online' }
+  else if (navigator.onLine && (!n || n.unsupported || n.type === 'none')) { el.innerHTML = wifiSvg(3); el.title = 'Online' }
   else { el.innerHTML = wifiSvg(0) + '<span class="off">Offline</span>'; el.title = 'Keine Verbindung' }
 }
 net = function () { netDraw(); clearInterval(net.t); net.t = setInterval(netDraw, 15000) }
